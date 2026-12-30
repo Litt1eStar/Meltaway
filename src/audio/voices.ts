@@ -1,4 +1,4 @@
-/** All sounds are calculated, there are no recordings. Each function plays one sound into `out` at time `t`. */
+/** The musical layer: notes and noise on top of the wet sounds in bake.ts. There are no recordings. Each function plays one sound into `out` at time `t`. */
 type Ctx = BaseAudioContext;
 
 interface Tone { f: number; to?: number; glide?: number; gain: number; attack?: number; length: number; type?: OscillatorType; delay?: number }
@@ -113,21 +113,14 @@ export function merge(ctx: Ctx, out: AudioNode, t: number, tier: number, chain: 
   }
 }
 
-/** Water's "plip" is the sound of being loaded and shot, so the game sounds wet from the first tap. */
-export function shoot(ctx: Ctx, out: AudioNode, t: number, tier: number): void {
-  const f = 520 / (1 + tier * 0.22);
-  tone(ctx, out, t, { f: f * 0.8, to: f * 1.9, glide: 0.07, gain: 0.42, length: 0.1 });
-  air(ctx, out, t, { f: 700, to: 2400, gain: 0.12, attack: 0.02, length: 0.12, type: 'bandpass' });
-}
-
-/** A soft hit. Heavier and faster means lower and louder. `strength` is 0 to 1. */
-export function impact(ctx: Ctx, out: AudioNode, t: number, tier: number, strength: number): void {
-  const f = 230 / Math.sqrt(tier), g = 0.13 + 0.5 * strength;
-  tone(ctx, out, t, { f: f * 1.5, to: f * 0.7, glide: 0.08, gain: g, length: 0.13 });
-  if (tier === 1) tone(ctx, out, t, { f: 760, to: 1500, glide: 0.05, gain: g * 0.4, length: 0.06, delay: 0.012 });
-  if (tier === 3) tone(ctx, out, t, { f: 1240, gain: g * 0.2, length: 0.35 });
-  if (tier === 4 || tier === 5) tone(ctx, out, t, { f: 1700 / Math.sqrt(tier), gain: g * 0.22, length: 0.07 });
-  air(ctx, out, t, { f: 500 + 900 * strength, gain: g * 0.4, length: 0.05 });
+/** Sparkle on top of a chain. Every step adds one more bell, so the third merge already sounds like a reward. */
+export function chain(ctx: Ctx, out: AudioNode, t: number, step: number): void {
+  const root = note(523.2, step);
+  for (let i = 0; i <= Math.min(step, 4); i++) {
+    const f = root * [1, 1.5, 2, 3, 4][i];
+    tone(ctx, out, t, { f, gain: 0.12 / (1 + i * 0.45), length: 0.5 + i * 0.12, delay: 0.05 + i * 0.045 });
+    tone(ctx, out, t, { f: f * 2.756, gain: 0.018, length: 0.16, delay: 0.05 + i * 0.045 });
+  }
 }
 
 /** One slow heartbeat while the pile is above the line. */

@@ -11,7 +11,6 @@ export const memory = {
 };
 
 const SOUND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h3.500L12 18V6L7.500 10Z"/><path class="on" d="M15.500 9.500a3.500 3.500 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/><path class="off" d="m16 10 4 4m0-4-4 4"/></svg>';
-const SPARK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4c.8 5 3 7.200 8 8-5 .8-7.200 3-8 8-.8-5-3-7.200-8-8 5-.8 7.200-3 8-8Z"/></svg>';
 
 const make = (parent: HTMLElement, tag: string, name: string): HTMLElement => {
   const e = document.createElement(tag);
@@ -23,8 +22,6 @@ const make = (parent: HTMLElement, tag: string, name: string): HTMLElement => {
 export interface HudOptions {
   restart(): void;
   mute(off: boolean): void;
-  /** Missing when this device cannot run Ultra. */
-  ultra?: { on: boolean; set(on: boolean): void };
 }
 
 /** Score, best, next label, buttons, hint and the game over screen. Everything else is drawn in the world. */
@@ -36,7 +33,6 @@ export class Hud {
   private readonly hint = make(this.root, 'div', 'hint');
   private readonly end = make(this.root, 'button', 'end') as HTMLButtonElement;
   private readonly pops: HTMLElement[] = [];
-  private ultraButton: HTMLElement | null = null;
   private pop = 0;
   private shown = -1;
   private bestScore = Number(memory.get('best')) || 0;
@@ -48,7 +44,7 @@ export class Hud {
     for (let i = 0; i < 6; i++) this.pops.push(make(this.root, 'div', 'pop'));
 
     const buttons = make(this.root, 'div', 'buttons');
-    const toggle = (icon: string, label: string, on: boolean, change: (on: boolean) => void): HTMLElement => {
+    const toggle = (icon: string, label: string, on: boolean, change: (on: boolean) => void): void => {
       const b = make(buttons, 'button', 'toggle');
       b.innerHTML = icon;
       b.setAttribute('aria-label', label);
@@ -59,12 +55,7 @@ export class Hud {
         b.setAttribute('aria-pressed', String(now));
         change(now);
       });
-      return b;
     };
-    if (options.ultra) {
-      const { on, set } = options.ultra;
-      this.ultraButton = toggle(SPARK, 'Ultra effects', on, (v) => { memory.set('ultra', v ? '1' : '0'); set(v); });
-    }
     const quiet = memory.get('mute') === '1';
     options.mute(quiet);
     toggle(SOUND, 'Sound', !quiet, (v) => { memory.set('mute', v ? '0' : '1'); options.mute(!v); });
@@ -92,9 +83,6 @@ export class Hud {
   }
 
   update(): void {
-    // Ultra can also switch itself off when the device is too slow.
-    const ultra = String(this.stage.quality === 'ultra');
-    if (this.ultraButton && this.ultraButton.getAttribute('aria-pressed') !== ultra) this.ultraButton.setAttribute('aria-pressed', ultra);
     const { score } = this.game;
     if (score === this.shown) return;
     // Count up quickly instead of jumping.

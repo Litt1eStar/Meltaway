@@ -6,6 +6,7 @@ import { guidePath } from '../game/launcher';
 import { TIER_RADIUS } from '../game/tiers';
 import { createBody, type Body } from '../physics/body';
 import { BlobMesh } from './blobMesh';
+import { HELPERS } from './renderer';
 
 const DOTS = 48;
 const DOT_GAP = 0.5;
@@ -34,10 +35,12 @@ export class LauncherView {
     const circle = new THREE.CircleGeometry(0.06, 12);
     for (let i = 0; i < DOTS; i++) {
       const dot = new THREE.Mesh(circle, material);
+      dot.layers.set(HELPERS);
       this.dots.push(dot);
       this.group.add(dot);
     }
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64), material);
+    this.ring.layers.set(HELPERS);
     this.group.add(this.ring);
     this.group.position.z = 2;
   }

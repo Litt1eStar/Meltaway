@@ -112,9 +112,10 @@ export class Melt {
   }
 }
 
-/** Matching blobs that nearly touch lean toward each other, most strongly on the sides that face. */
-export function reachForMatches(world: World, dt: number): void {
-  if (config.reachPull === 0) return;
+/** Matching blobs that nearly touch lean toward each other, most strongly on the sides that face. Returns how close the closest pair is, 0 to 1. */
+export function reachForMatches(world: World, dt: number): number {
+  let closest = 0;
+  if (config.reachPull === 0) return closest;
   const { bodies } = world;
   for (let i = 0; i < bodies.length; i++) {
     for (let j = i + 1; j < bodies.length; j++) {
@@ -124,11 +125,13 @@ export function reachForMatches(world: World, dt: number): void {
       const dx = q.x - p.x, dy = q.y - p.y, far = Math.hypot(dx, dy);
       const near = 1 - (far - a.radius - b.radius) / (config.reachGap * a.radius);
       if (near <= 0 || far < 1e-6) continue;
+      closest = Math.max(closest, Math.min(1, near));
       const kick = config.reachPull * Math.min(1, near) * dt;
       lean(a, p.x, p.y, dx / far, dy / far, kick);
       lean(b, q.x, q.y, -dx / far, -dy / far, kick);
     }
   }
+  return closest;
 }
 
 /** Push a blob so its average speed changes by `kick`, with the facing side moving most. */

@@ -1,5 +1,8 @@
 import type { GameEvent } from '../game/game';
+import * as bake from './bake';
 import * as voices from './voices';
+
+const LOUDNESS = 1.5;
 
 /** Room sound, limiter and volume. Returns the point where voices connect. */
 export function mixer(ctx: BaseAudioContext): { input: GainNode; volume: GainNode } {
@@ -13,7 +16,7 @@ export function mixer(ctx: BaseAudioContext): { input: GainNode; volume: GainNod
   }
   room.buffer = echo;
   wet.gain.value = 0.3;
-  input.gain.value = 1.5;
+  input.gain.value = LOUDNESS;
   limit.threshold.value = -13;
   limit.ratio.value = 14;
   limit.attack.value = 0.002;
@@ -31,14 +34,72 @@ export function mixer(ctx: BaseAudioContext): { input: GainNode; volume: GainNod
   return { input, volume };
 }
 
+/** Merges into this tier or higher get the short silence and the heavy hit. */
+const BIG = 5;
+/** Merges that follow each other within this many seconds keep climbing, even from separate shots. */
+const STREAK = 2.4;
+
+/** All stored sounds, a few versions of each so nothing repeats exactly. */
+export interface Baked { squish: AudioBuffer[][]; slap: AudioBuffer[][]; plip: AudioBuffer[]; boom: AudioBuffer[] }
+const SIZES = [0, 0.3, 0.6, 1], VERSIONS = [1, 2, 3];
+export function bakeAll(ctx: BaseAudioContext): Baked {
+  const rate = ctx.sampleRate;
+  const store = (data: Float32Array): AudioBuffer => { const b = ctx.createBuffer(1, data.length, rate); b.getChannelData(0).set(data); return b; };
+  return {
+    squish: SIZES.map((size, i) => VERSIONS.map((v) => store(bake.squish(rate, size, 100 * i + v)))),
+    slap: SIZES.map((size, i) => VERSIONS.map((v) => store(bake.slap(rate, size, 500 + 100 * i + v)))),
+    plip: VERSIONS.map((v) => store(bake.plip(rate, 900 + v))),
+    boom: [0, 0.5, 1].map((size) => store(bake.boom(rate, size))),
+  };
+}
+
+const any = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
+const sizeOf = (tier: number): number => Math.min(3, Math.floor((tier - 1) / 2.4));
+
+function play(ctx: BaseAudioContext, out: AudioNode, t: number, buffer: AudioBuffer, gain: number, speed = 1): void {
+  const source = ctx.createBufferSource(), amp = ctx.createGain();
+  source.buffer = buffer;
+  source.playbackRate.value = speed;
+  amp.gain.value = gain;
+  source.connect(amp).connect(out);
+  source.start(t);
+}
+
+/** One merge, all layers. `step` is how far the chain or streak has climbed, starting at 0. */
+export function playMerge(ctx: BaseAudioContext, input: GainNode, baked: Baked, t: number, tier: number, step: number): void {
+  const size = tier || 11;
+  let at = t;
+  if (size >= BIG) {
+    // Everything stops for a blink. The hit that follows feels much bigger.
+    const pause = 0.05 + 0.008 * (size - BIG), full = LOUDNESS;
+    input.gain.cancelScheduledValues(t);
+    input.gain.setValueAtTime(full, t);
+    input.gain.linearRampToValueAtTime(full * 0.06, t + 0.012);
+    input.gain.setValueAtTime(full * 0.06, t + pause);
+    input.gain.linearRampToValueAtTime(full, t + pause + 0.004);
+    at += pause;
+    play(ctx, input, at, baked.boom[Math.min(2, Math.floor((size - BIG) / 2))], 0.3 + 0.045 * (size - BIG));
+  }
+  play(ctx, input, at, any(baked.squish[sizeOf(size)]), 0.5 + 0.02 * size, 2 ** (Math.min(step, 10) / 12) * (0.97 + Math.random() * 0.06));
+  const music = ctx.createGain();
+  music.gain.value = 0.5;
+  music.connect(input);
+  voices.merge(ctx, music, at + 0.03, tier, step + 1);
+  if (step > 0) voices.chain(ctx, music, at + 0.03, step);
+}
+
 /** Turns game events into sound. Browsers only allow sound after the first touch. */
 export class Sound {
   private ctx: AudioContext | null = null;
   private input: GainNode | null = null;
   private volume: GainNode | null = null;
+  private baked: Baked | null = null;
+  private hum: { gain: GainNode; tone: OscillatorNode[] } | null = null;
   private muted = false;
   private lastImpact = 0;
   private nextBeat = 0;
+  private streak = -1;
+  private lastMerge = -9;
 
   constructor() {
     const wake = (): void => {
@@ -46,6 +107,8 @@ export class Sound {
       if (!this.ctx) {
         this.ctx = new AudioContext({ latencyHint: 'interactive' });
         ({ input: this.input, volume: this.volume } = mixer(this.ctx));
+        this.baked = bakeAll(this.ctx);
+        this.hum = this.startHum(this.ctx, this.input);
       }
       if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
     };
@@ -56,31 +119,55 @@ export class Sound {
     });
   }
 
+  /** Two matching blobs that almost touch: a low hum that rises. The merge then feels like a release. */
+  private startHum(ctx: AudioContext, out: AudioNode): { gain: GainNode; tone: OscillatorNode[] } {
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(out);
+    const tone = [1, 1.503, 2.01].map((k) => { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 130 * k; o.connect(gain); o.start(); return o; });
+    return { gain, tone };
+  }
+
   mute(off: boolean): void {
     this.muted = off;
     if (this.volume && this.ctx) this.volume.gain.setTargetAtTime(off ? 0 : 0.7, this.ctx.currentTime, 0.03);
   }
 
-  react(events: GameEvent[], danger: number): void {
-    const { ctx, input } = this;
-    if (!ctx || !input || this.muted || ctx.state !== 'running') return;
+  react(events: GameEvent[], danger: number, near: number): void {
+    const { ctx, input, baked, hum } = this;
+    if (!ctx || !input || !baked || !hum || this.muted || ctx.state !== 'running') return;
     const t = ctx.currentTime;
     for (const e of events) {
-      if (e.type === 'shoot') voices.shoot(ctx, input, t, e.body.tier);
-      else if (e.type === 'merge') voices.merge(ctx, input, t, e.to, e.chain);
-      else if (e.type === 'over') voices.over(ctx, input, t + 0.1);
+      if (e.type === 'shoot') play(ctx, input, t, any(baked.plip), 0.34, 1.12 - 0.09 * e.body.tier);
+      else if (e.type === 'merge') {
+        this.streak = t - this.lastMerge < STREAK ? this.streak + 1 : 0;
+        this.streak = Math.max(this.streak, e.chain - 1);
+        this.lastMerge = t;
+        playMerge(ctx, input, baked, t, e.to, Math.min(this.streak, 10));
+      } else if (e.type === 'over') voices.over(ctx, input, t + 0.1);
       else if (e.speed > 4 && t - this.lastImpact > 0.045) {
         this.lastImpact = t;
-        voices.impact(ctx, input, t, e.body.tier, Math.min(1, (e.speed - 4) / 20));
+        const hard = Math.min(1, (e.speed - 4) / 20);
+        play(ctx, input, t, any(baked.slap[sizeOf(e.body.tier)]), 0.08 + 0.42 * hard, 0.93 + Math.random() * 0.14);
       }
     }
+    hum.gain.gain.setTargetAtTime(0.055 * near * near, t, near > 0 ? 0.05 : 0.025);
+    hum.tone.forEach((o, i) => o.frequency.setTargetAtTime([1, 1.503, 2.01][i] * (120 + 90 * near), t, 0.05));
     if (danger > 0 && t >= this.nextBeat) {
       voices.warning(ctx, input, t, danger);
       this.nextBeat = t + 0.75 - 0.25 * danger;
     }
   }
 
+  /** A loose drop fell back into its blob. */
+  plip(): void {
+    if (this.ctx && this.input && this.baked && !this.muted) play(this.ctx, this.input, this.ctx.currentTime, any(this.baked.plip), 0.16, 1.3 + Math.random() * 0.5);
+  }
+
   restart(): void {
-    if (this.ctx && this.input && !this.muted) voices.restart(this.ctx, this.input, this.ctx.currentTime);
+    if (!this.ctx || !this.input || !this.baked || this.muted) return;
+    this.streak = -1;
+    // The old pile pops away from bottom to top.
+    for (let i = 0; i < 7; i++) play(this.ctx, this.input, this.ctx.currentTime + i * 0.045, any(this.baked.plip), 0.2, 0.7 + i * 0.13);
   }
 }

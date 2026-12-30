@@ -27,6 +27,8 @@ export interface Game {
   /** 0 is safe. Grows to 1 while a landed blob stays above the line. At 1 the run ends. */
   danger: number;
   over: boolean;
+  /** How close two matching blobs are to merging, 0 to 1. 0 when the pile is still. */
+  near: number;
   /** How far we are between two physics steps, from 0 to 1. For smooth drawing. */
   blend: number;
   aim(angle: number): void;
@@ -129,6 +131,7 @@ export function createGame(seed: number): Game {
     score: 0,
     danger: 0,
     over: false,
+    near: 0,
     blend: 1,
     aim(angle) { game.angle = Math.max(-config.maxAngle, Math.min(config.maxAngle, angle)); },
     shoot() {
@@ -152,7 +155,7 @@ export function createGame(seed: number): Game {
       time = Math.min(time + dt, 2.5 * step);
       while (time >= step - 1e-9) {
         advanceMelts(step);
-        if (!game.world.asleep && config.merging) reachForMatches(game.world, step);
+        game.near = !game.world.asleep && config.merging ? reachForMatches(game.world, step) : 0;
         game.world.step();
         landShots();
         if (!game.world.asleep) { reportImpacts(); mergeMatches(); }
@@ -170,7 +173,7 @@ export function createGame(seed: number): Game {
       game.current = pickTier(random);
       game.next = pickTier(random);
       game.readiness = 1;
-      game.score = game.danger = 0;
+      game.score = game.danger = game.near = 0;
       game.over = false;
       above.clear();
       time = 0;

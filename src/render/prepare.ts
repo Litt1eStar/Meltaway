@@ -8,7 +8,7 @@ import type { Stage } from './renderer';
 export async function prepareMaterials(stage: Stage): Promise<void> {
   const blob = new BlobMesh(createBody(1, 0, -50, 0.5));
   blob.update(1, 0);
-  const sample = blob.group.children[1] as THREE.Mesh, group = new THREE.Group();
+  const sample = blob.group.children[0] as THREE.Mesh, group = new THREE.Group();
   for (const material of allMaterials()) {
     const mesh = new THREE.Mesh(sample.geometry, material);
     mesh.userData = sample.userData;
@@ -17,6 +17,7 @@ export async function prepareMaterials(stage: Stage): Promise<void> {
   }
   stage.scene.add(group);
   await stage.renderer.compileAsync(stage.scene, stage.camera);
+  stage.draw(); // also builds the versions for the reflection picture
   stage.scene.remove(group);
   blob.dispose();
 }

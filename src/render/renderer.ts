@@ -1,12 +1,16 @@
 import * as THREE from 'three/webgpu';
 import { config } from '../config';
+import { forMirror, MIRROR, mirrorPicture } from '../materials/light';
 
 /** The part of the world that must always be visible. */
-const VIEW = { left: -config.halfWidth - 0.6, right: config.halfWidth + 0.6, bottom: -0.9, top: config.launcherY + 1.7 };
+const VIEW = { left: -config.halfWidth - 0.6, right: config.halfWidth + 0.6, bottom: -1.75, top: config.launcherY + 1.7 };
 
-/** Light draws fewer pixels and throws fewer drops. Ultra adds the fluid simulation. */
-export type Quality = 'light' | 'standard' | 'ultra';
-const MAX_PIXEL_RATIO: Record<Quality, number> = { light: 1.25, standard: 2, ultra: 2 };
+/** Light draws fewer pixels, on the screen and in the reflection picture. */
+export type Quality = 'light' | 'standard';
+const MAX_PIXEL_RATIO: Record<Quality, number> = { light: 1.25, standard: 2 };
+const MIRROR_HEIGHT: Record<Quality, number> = { light: 320, standard: 960 };
+/** Things on this layer are not reflected, such as the aiming dots. */
+export const HELPERS = 1;
 
 export interface Stage {
   scene: THREE.Scene;
@@ -16,12 +20,14 @@ export interface Stage {
   mode: string;
   quality: Quality;
   setQuality(quality: Quality): void;
+  /** Draw the reflection picture, then the screen. */
+  draw(): void;
   /** Place on the page, for texts. Ignores small camera movements. */
   toPixels(x: number, y: number): { x: number; y: number };
   toWorld(clientX: number, clientY: number): { x: number; y: number };
 }
 
-/** Goes one level down when frames stay slow for two seconds. It never goes back up by itself, so the picture does not flicker. */
+/** Goes to Light when frames stay slow for two seconds. It never goes back up by itself, so the picture does not flicker. */
 export function createQualityGuard(stage: Stage): (gap: number) => void {
   let time = 0, frames = 0;
   return (gap) => {
@@ -29,7 +35,7 @@ export function createQualityGuard(stage: Stage): (gap: number) => void {
     if (gap > 250) { time = frames = 0; return; } // the tab was hidden or loading
     time += gap; frames++;
     if (time < 2000) return;
-    if (time / frames > 22) stage.setQuality(stage.quality === 'ultra' ? 'standard' : 'light');
+    if (time / frames > 22) stage.setQuality('light');
     time = frames = 0;
   };
 }
@@ -45,6 +51,27 @@ export async function createStage(forceWebGL: boolean): Promise<Stage> {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   camera.position.z = 50;
+  camera.layers.enable(HELPERS);
+
+  // Two reflection pictures: one is drawn while the other, from the frame before, is being reflected.
+  // So a mirror inside a mirror appears by itself, one frame later.
+  const mirrorCamera = new THREE.OrthographicCamera(MIRROR.left, MIRROR.right, MIRROR.top, MIRROR.bottom, 0.1, 100);
+  mirrorCamera.position.z = 50;
+  let pictures = [0, 1].map(() => new THREE.RenderTarget(8, 8, {
+    type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true,
+  }));
+  const draw = (): void => {
+    const [fresh, old] = pictures;
+    mirrorPicture.value = old.texture;
+    forMirror.value = 1;
+    renderer.setRenderTarget(fresh);
+    renderer.render(scene, mirrorCamera);
+    renderer.setRenderTarget(null);
+    forMirror.value = 0;
+    mirrorPicture.value = fresh.texture;
+    renderer.render(scene, camera);
+    pictures = [old, fresh];
+  };
 
   const resize = (): void => {
     const w = window.innerWidth, h = window.innerHeight;
@@ -60,13 +87,15 @@ export async function createStage(forceWebGL: boolean): Promise<Stage> {
   };
   const applyQuality = (quality: Quality): void => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO[quality]));
+    const tall = MIRROR_HEIGHT[quality], wide = Math.round((tall * (MIRROR.right - MIRROR.left)) / (MIRROR.top - MIRROR.bottom));
+    for (const picture of pictures) picture.setSize(wide, tall);
     resize();
   };
   window.addEventListener('resize', resize);
   applyQuality('standard');
 
   const stage: Stage = {
-    scene, camera, renderer,
+    scene, camera, renderer, draw,
     quality: 'standard',
     setQuality(quality) { stage.quality = quality; applyQuality(quality); },
     mode: 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL 2',

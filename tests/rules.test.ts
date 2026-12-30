@@ -2,6 +2,8 @@ import { expect, test } from 'vitest';
 import { config } from '../src/config';
 import { createGame, type GameEvent } from '../src/game/game';
 import { mergePoints } from '../src/game/score';
+import { TIER_RADIUS } from '../src/game/tiers';
+import { createBody } from '../src/physics/body';
 import { ball } from './helpers';
 
 const play = (game: ReturnType<typeof createGame>, seconds: number): GameEvent[] => {
@@ -65,4 +67,16 @@ test('a flying blob above the line does not count', () => {
   play(game, 4);
   expect(game.over).toBe(false);
   config.gravity = gravity;
+});
+
+test('matching blobs that nearly touch are reported as near, others are not', () => {
+  const near = (tier: number): number => {
+    const game = createGame(1);
+    game.world.add(createBody(1, -0.55, 0.5, TIER_RADIUS[1]));
+    game.world.add(createBody(tier, 0.55, 0.5, TIER_RADIUS[1]));
+    game.update(1 / 60);
+    return game.near;
+  };
+  expect(near(1)).toBeGreaterThan(0.3);
+  expect(near(2)).toBe(0);
 });
