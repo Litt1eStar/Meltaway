@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, exp, float, fract, length, max, min, mix, positionWorld, select, sin, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, exp, float, Fn, fract, If, length, max, min, mix, positionWorld, select, sin, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { config } from '../config';
 import { finish } from '../materials';
 import { backdrop, forMirror, mirror } from '../materials/light';
@@ -26,28 +26,42 @@ export function createSet(): THREE.Mesh {
   const inside = smoothstep(0.012, -0.012, max(inner, below));
   const glass = smoothstep(0.012, -0.012, max(max(outer, inner.negate()), below));
 
-  let c: Node = backdrop(at);
-  // Blobs block the light on the wall behind them, and tint what passes through.
-  const shade = mirror(at.add(vec2(-0.32, 0.5)), 4.5).add(mirror(at.add(vec2(-0.1, 0.95)), 5.5)).mul(0.5);
-  c = c.mul(mix(float(1), float(1).sub(shade.a.mul(0.72)), inside)).add(shade.rgb.mul(shade.a).mul(inside).mul(0.09));
-  c = c.mul(mix(float(0.8), float(1.12), inside));
+  // Every pixel only calculates the part it shows. The set fills the whole screen, so this matters most for speed.
+  const drawn: Node = (Fn(() => {
+    const c = backdrop(at).mul(mix(float(0.8), float(1.12), inside)).toVar();
+    If(inside.greaterThan(0), () => {
+      // Blobs block the light on the wall behind them, and tint what passes through.
+      const shade = mirror(at.add(vec2(-0.32, 0.5)), 4.5).add(mirror(at.add(vec2(-0.1, 0.95)), 5.5)).mul(0.5).toVar();
+      c.assign(c.mul(mix(float(1), float(1).sub(shade.a.mul(0.72)), inside)).add(shade.rgb.mul(shade.a).mul(inside).mul(0.09)));
+    });
 
-  // Table: a dark mirror. The reflection fades and softens with distance.
-  const deep = float(-BASE).sub(at.y), table = smoothstep(-0.01, 0.01, deep);
-  const image = mirror(vec2(at.x, deep.sub(BASE)), deep.max(0).mul(1.7).add(1.7)).rgb.min(3);
-  const contact = smoothstep(0.16, 0, deep).mul(smoothstep(w + 0.5, w, abs(at.x)));
-  c = mix(c, image.mul(exp(deep.max(0).mul(-1.15))).mul(0.42).add(vec3(0.005, 0.0055, 0.007)).mul(float(1).sub(contact.mul(0.75))), table);
+    // Table: a dark mirror. The reflection fades and softens with distance.
+    const deep = float(-BASE).sub(at.y);
+    If(deep.greaterThan(-0.01), () => {
+      const base = vec3(0.005, 0.0055, 0.007).toVar();
+      If(abs(at.x).lessThan(6), () => {
+        const image = mirror(vec2(at.x, deep.sub(BASE)), deep.max(0).mul(1.7).add(1.7)).rgb.min(3);
+        base.addAssign(image.mul(exp(deep.max(0).mul(-1.15))).mul(0.42).mul(smoothstep(6, 5, abs(at.x))));
+      });
+      const contact = smoothstep(0.16, 0, deep).mul(smoothstep(w + 0.5, w, abs(at.x)));
+      c.assign(mix(c, base.mul(float(1).sub(contact.mul(0.75))), smoothstep(-0.01, 0.01, deep)));
+    });
 
-  // Glass: the edges squeeze a mirrored picture of the inside into a narrow band.
-  const wall = abs(at.x).sub(w).max(0), floor = at.y.negate().max(0), height = smoothstep(-0.5, tall, at.y);
-  const squeezed = mirror(vec2(at.x.sign().mul(min(abs(at.x), w).sub(wall.mul(3.4)).sub(0.06)), at.y.max(0).add(floor.mul(2)).add(0.05)), 1.4).rgb;
-  let g: Node = squeezed.mul(0.62).mul(vec3(0.9, 0.97, 0.96)).add(backdrop(at.mul(0.8)).mul(0.35));
-  // Polished edges catch the strip lights. The left lamp is warmer and weaker.
-  const lamp = mix(vec3(0.62, 0.58, 0.54), vec3(0.82, 0.9, 1), smoothstep(-1, 1, at.x)).mul(height.mul(0.8).add(0.2));
-  g = g.add(lamp.mul(line(outer.add(0.03), 0.017).mul(0.85).add(line(inner.sub(0.022), 0.012).mul(0.34)).add(line(outer.add(0.085), 0.008).mul(0.2))));
-  // The rim is ground flat and shines.
-  g = g.add(vec3(0.95, 0.97, 1).mul(line(below.add(0.03), 0.02)).mul(0.75));
-  c = mix(c, g, glass);
+    // Glass: the edges squeeze a mirrored picture of the inside into a narrow band.
+    If(glass.greaterThan(0), () => {
+      const wall = abs(at.x).sub(w).max(0), floor = at.y.negate().max(0), height = smoothstep(-0.5, tall, at.y);
+      const squeezed = mirror(vec2(at.x.sign().mul(min(abs(at.x), w).sub(wall.mul(3.4)).sub(0.06)), at.y.max(0).add(floor.mul(2)).add(0.05)), 1.4).rgb;
+      // Polished edges catch the strip lights. The left lamp is warmer and weaker.
+      const lamp = mix(vec3(0.62, 0.58, 0.54), vec3(0.82, 0.9, 1), smoothstep(-1, 1, at.x)).mul(height.mul(0.8).add(0.2));
+      const g = squeezed.mul(0.62).mul(vec3(0.9, 0.97, 0.96)).add(backdrop(at.mul(0.8)).mul(0.35))
+        .add(lamp.mul(line(outer.add(0.03), 0.017).mul(0.85).add(line(inner.sub(0.022), 0.012).mul(0.34)).add(line(outer.add(0.085), 0.008).mul(0.2))))
+        // The rim is ground flat and shines.
+        .add(vec3(0.95, 0.97, 1).mul(line(below.add(0.03), 0.02)).mul(0.75));
+      c.assign(mix(c, g, glass));
+    });
+    return c;
+  }) as Node)();
+  let c: Node = drawn;
 
   // Losing line: engraved dashes that fade out toward the walls.
   const dash = smoothstep(0.16, 0.12, abs(fract(at.x.mul(2)).sub(0.5))), up = at.y.sub(config.lineY);

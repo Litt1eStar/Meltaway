@@ -77,7 +77,7 @@ const wallPicture = paint(256, (u, v, out) => {
   out[1] = 0.006 + 0.072 * spot ** 1.6 + 0.008 * warm;
   out[2] = 0.0085 + 0.082 * spot ** 1.6 + 0.007 * warm;
 });
-export const backdrop = (at: Node): Node => texture(wallPicture, at.sub(vec2(0, MID_Y)).div(SPAN).add(0.5)).rgb;
+export const backdrop = (at: Node): Node => texture(wallPicture, at.sub(vec2(0, MID_Y)).div(SPAN).add(0.5)).level(float(0)).rgb;
 
 /** Area of the world covered by the reflection picture. */
 export const MIRROR = { left: -6, right: 6, bottom: -2, top: 13 };

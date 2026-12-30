@@ -28,3 +28,5 @@ Drawing cost on the Intel chip, at 7.4 million pixels: old look 8.1 ms empty and
 - [ ] All ten materials look real
 - [ ] Hits and strands are strong enough
 - [ ] iPhone XR speed
+
+Speed on the user's laptop, 1920x1000 window, about 17-20 blobs: WebGL 2 75-110 fps, WebGPU about 90 fps, both at Standard. One WebGL 2 run fell to 38 fps on Light and did not repeat. The iPhone is not measured.
