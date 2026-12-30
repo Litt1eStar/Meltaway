@@ -1,6 +1,6 @@
 import { config } from '../config';
 import { centroid, fitQuality, polygonArea, type Body } from './body';
-import { boxesTouch, hit, keepInside, outlineBox, pushApart, softenBounce, untangle } from './contacts';
+import { BOX, boxesTouch, hit, keepInside, outlineBox, pushApart, softenBounce, untangle } from './contacts';
 import { integrate, keepShape, updateVelocity } from './solver';
 
 export interface Contact {
@@ -50,7 +50,7 @@ export function createWorld(options: WorldOptions = {}): World {
     const gravity = options.gravity ?? config.gravity;
     for (const b of bodies) { integrate(b, h, gravity); keepShape(b, h); }
 
-    while (boxes.length < bodies.length) boxes.push(new Float32Array(4));
+    while (boxes.length < bodies.length) boxes.push(new Float32Array(BOX));
     for (let i = 0; i < bodies.length; i++) outlineBox(bodies[i], boxes[i]);
     for (let i = 0; i < bodies.length; i++) {
       for (let j = i + 1; j < bodies.length; j++) {

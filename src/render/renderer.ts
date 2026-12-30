@@ -4,19 +4,37 @@ import { config } from '../config';
 /** The part of the world that must always be visible. */
 const VIEW = { left: -config.halfWidth - 0.6, right: config.halfWidth + 0.6, bottom: -0.9, top: config.launcherY + 1.7 };
 
+/** Light draws fewer pixels. Later phases also reduce effects on it. */
+export type Quality = 'light' | 'standard';
+const MAX_PIXEL_RATIO: Record<Quality, number> = { light: 1.25, standard: 2 };
+
 export interface Stage {
   scene: THREE.Scene;
   camera: THREE.OrthographicCamera;
   renderer: THREE.WebGPURenderer;
   /** "WebGPU" or "WebGL 2". */
   mode: string;
+  quality: Quality;
+  setQuality(quality: Quality): void;
   toWorld(clientX: number, clientY: number): { x: number; y: number };
+}
+
+/** Drops to Light when frames stay slow for two seconds. It never goes back up, so the picture does not flicker. */
+export function createQualityGuard(stage: Stage): (gap: number) => void {
+  let time = 0, frames = 0;
+  return (gap) => {
+    if (stage.quality === 'light') return;
+    if (gap > 250) { time = frames = 0; return; } // the tab was hidden or loading
+    time += gap; frames++;
+    if (time < 2000) return;
+    if (time / frames > 22) stage.setQuality('light');
+    time = frames = 0;
+  };
 }
 
 export async function createStage(forceWebGL: boolean): Promise<Stage> {
   const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL });
   await renderer.init();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   document.body.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -36,15 +54,22 @@ export async function createStage(forceWebGL: boolean): Promise<Stage> {
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
   };
+  const applyQuality = (quality: Quality): void => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO[quality]));
+    resize();
+  };
   window.addEventListener('resize', resize);
-  resize();
+  applyQuality('standard');
 
-  return {
+  const stage: Stage = {
     scene, camera, renderer,
+    quality: 'standard',
+    setQuality(quality) { stage.quality = quality; applyQuality(quality); },
     mode: 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL 2',
     toWorld: (cx, cy) => ({
       x: camera.left + (cx / window.innerWidth) * (camera.right - camera.left),
       y: camera.top - (cy / window.innerHeight) * (camera.top - camera.bottom),
     }),
   };
+  return stage;
 }

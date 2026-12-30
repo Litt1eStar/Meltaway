@@ -21,9 +21,9 @@
 | **Gate A** | **You decide: is the squish fun?** | | |
 | 2. Merging | Blobs melt together, in all ten sizes | 9 to 12 | Done, Gate B passed |
 | **Gate B** | **You decide: is the merge satisfying?** | | |
-| 3. Phone | It runs well on your phone | 13 | Waiting for the phone test |
+| 3. Phone | It runs well on your phone | 13 | Done, Gate C passed |
 | **Gate C** | **We decide: is it fast enough for shaders?** | | |
-| 4. Materials | Water, honey and liquid metal | 14 to 19 | Not started |
+| 4. Materials | Water, honey and liquid metal | 14 to 19 | In progress |
 | 5. Polish | Particles, motion, final colour | 20 to 23 | Not started |
 | **Gate D** | **You decide: is M1 finished?** | | |
 
@@ -337,8 +337,8 @@ Branch: `feat/m1-phase-3-phone`
 - [x] Lower the quality automatically when frames stay slow
 - [x] Add a small speed display, and a speed test that runs by itself (`?speedtest`)
 - [x] Make physics about twice as fast (5.1 to 2.5 ms per step with 30 blobs), because a slowed-down browser showed it would be too slow
-- [ ] Open the game on your phone over Wi-Fi with `npm run dev -- --host`
-- [ ] Record results here: phone iPhone XR (WebGL 2 only), browser ______, average frames per second with 30 blobs ______
+- [x] Open the game on your phone over Wi-Fi with `npm run dev -- --host`
+- [x] Record results here: phone iPhone XR (WebGL 2 only), browser Safari on iOS 18.7, average frames per second with 30 blobs **60** (Standard quality, full 2x resolution). Slow frames 17 ms, game work 3.1 ms. Real play: 60, game work 1.9 ms
 
 **Good to know:** browsers allow WebGPU only on secure (`https`) pages, so the Wi-Fi test uses WebGL 2. That is the harder case, so it is the right one to test first. The iPhone XR has no WebGPU, so WebGL 2 is also what it will use in the finished game.
 
@@ -347,8 +347,8 @@ Branch: `feat/m1-phase-3-phone`
 
 ### Gate C: fast enough for shaders?
 
-- [ ] There is clear spare time per frame for materials. If not, reduce points per blob first
-- [ ] **Our decision:** ______
+- [x] There is clear spare time per frame for materials: about 13 ms of 16.7 ms before drawing. The cost of drawing itself was not measured separately
+- [x] **Our decision:** passed
 
 ---
 
