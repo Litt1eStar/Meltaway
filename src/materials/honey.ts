@@ -27,6 +27,8 @@ export const honey: Material = (s) => {
   const amber = exp(vec3(0.16, 0.95, 3.6).mul(depth).negate());
   let c: Node = vec3(1, 0.86, 0.6).mul(inside).add(behind.mul(1.6)).mul(amber);
 
+  // A hit sends one slow, soft wave of light through it.
+  c = c.mul(sin(s.edge.mul(5).sub(time.mul(9))).mul(s.impact).mul(0.22).add(1));
   c = c.add(vec3(1, 0.62, 0.18).mul(bubble(s, 1, 0.13).add(bubble(s, 2, 0.085)).add(bubble(s, 3, 0.06))).mul(0.55));
 
   // The lit side is a little darker just inside the edge, which makes it look full and round.

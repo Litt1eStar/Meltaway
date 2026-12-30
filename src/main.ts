@@ -1,6 +1,8 @@
 import { createGame } from './game/game';
 import { listenToPointer } from './input/pointer';
+import { Particles } from './particles/particles';
 import { BlobLayer } from './render/blobMesh';
+import { Feedback } from './render/feedback';
 import { LauncherView } from './render/launcherView';
 import { createQualityGuard, createStage } from './render/renderer';
 import { prepareMaterials } from './render/prepare';
@@ -13,7 +15,9 @@ async function start(): Promise<void> {
 
   const blobs = new BlobLayer();
   const launcher = new LauncherView();
-  stage.scene.add(createSet(), blobs.group, launcher.group);
+  const particles = new Particles();
+  const feedback = new Feedback(stage, blobs, particles.pool);
+  stage.scene.add(createSet(), blobs.group, particles.mesh, launcher.group);
   await prepareMaterials(stage);
 
   const pointer = listenToPointer(stage.renderer.domElement, {
@@ -38,7 +42,7 @@ async function start(): Promise<void> {
       report = panel.showSpeed(stage);
     }
     const put = (tier: number, x: number, y: number): void => panel.put(game, tier, x, y);
-    Object.assign(window, { game, launcher, pointer, stage, playback, put });
+    Object.assign(window, { game, launcher, pointer, stage, playback, put, particles, feedback });
   }
 
   let before = performance.now();
@@ -47,11 +51,14 @@ async function start(): Promise<void> {
     const gap = now - before;
     before = now;
     // A hidden tab stops the loop, so the first frame back must not jump ahead.
-    const dt = Math.min(gap / 1000, 0.05) * playback.speed;
-    const events = game.update(dt);
+    const realTime = Math.min(gap / 1000, 0.05) * playback.speed;
+    const dt = realTime * feedback.timeSpeed;
+    const events = game.update(dt, realTime);
     blobs.update(game.world.bodies, game.blend, dt);
-    for (const e of events) if (e.type === 'impact') blobs.hit(e.body, e.speed);
-    launcher.update(game, pointer.aiming || params.has('speedtest'), dt);
+    feedback.react(events, game.world.bodies);
+    feedback.update(realTime);
+    particles.update(dt);
+    launcher.update(game, pointer.aiming || params.has('speedtest'), realTime);
     const work = performance.now() - now;
     stage.renderer.render(stage.scene, stage.camera);
     report(work, gap, performance.now() - now - work);

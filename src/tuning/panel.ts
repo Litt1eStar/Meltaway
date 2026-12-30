@@ -22,6 +22,10 @@ export function openPanel(game: Game): void {
   honey.add(MOVEMENT[2], 'damping', 1, 10, 0.1).name('thickness');
   honey.add(MOVEMENT[2], 'spring', 0.4, 1.5, 0.05).name('springiness');
 
+  const metal = gui.addFolder('Liquid metal');
+  metal.add(MOVEMENT[3], 'damping', 0.3, 6, 0.1).name('thickness');
+  metal.add(MOVEMENT[3], 'spring', 0.6, 2, 0.05).name('springiness');
+
   const contact = gui.addFolder('Contact');
   contact.add(config, 'wallBounce', 0, 1, 0.01).name('wall bounce');
   contact.add(config, 'friction', 0.1, 1, 0.01).name('friction');
@@ -57,7 +61,7 @@ export function openPanel(game: Game): void {
     load: () => { game.current = pick.tier; },
     copy: () => {
       const changed: Record<string, unknown> = Object.fromEntries(Object.entries(config).filter(([k, v]) => start[k as keyof typeof start] !== v));
-      Object.assign(changed, { honey: MOVEMENT[2] });
+      Object.assign(changed, { honey: MOVEMENT[2], metal: MOVEMENT[3] });
       void navigator.clipboard.writeText(JSON.stringify(changed, null, 2));
     },
     defaults: () => { Object.assign(config, start); gui.controllersRecursive().forEach((c) => c.updateDisplay()); },

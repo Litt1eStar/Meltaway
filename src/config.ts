@@ -25,6 +25,8 @@ export const config = {
   /** Extra damping for touching blobs that already move slower than settleSpeed. */
   settleDamping: 16,
   settleSpeed: 0.8,
+  /** How much firmer settling gets for every second the pile stays slow. */
+  settleGrowth: 3,
   /** Fastest speed at which overlapping blobs are pushed apart. Keeps deep overlaps from exploding. */
   separateSpeed: 3,
 
@@ -74,5 +76,6 @@ export const MOVEMENT: Movement[] = [
   PLAIN,
   PLAIN, // water
   { density: 1.25, damping: 6, spring: 1 }, // honey: heavy and syrupy
-  PLAIN, PLAIN, PLAIN, PLAIN, PLAIN, PLAIN, PLAIN, PLAIN,
+  { density: 1.4, damping: 0.9, spring: 1.5 }, // liquid metal: dense, tight and quick
+  PLAIN, PLAIN, PLAIN, PLAIN, PLAIN, PLAIN, PLAIN,
 ];

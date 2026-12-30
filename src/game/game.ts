@@ -28,7 +28,8 @@ export interface Game {
   shoot(): boolean;
   /** Finish reloading at once. */
   reload(): void;
-  update(dt: number): GameEvent[];
+  /** `realTime` is the time that really passed when `dt` is slowed down, so slow motion never delays reloading. */
+  update(dt: number, realTime?: number): GameEvent[];
   reset(seed: number): void;
 }
 
@@ -111,9 +112,9 @@ export function createGame(seed: number): Game {
       return true;
     },
     reload() { game.readiness = 1; },
-    update(dt) {
+    update(dt, realTime = dt) {
       const step = 1 / config.stepsPerSecond;
-      game.readiness = Math.min(1, game.readiness + dt / config.reloadTime + 1e-9);
+      game.readiness = Math.min(1, game.readiness + realTime / config.reloadTime + 1e-9);
       // When a device cannot keep up, play a little slower instead of piling up more work.
       time = Math.min(time + dt, 2.5 * step);
       while (time >= step - 1e-9) {

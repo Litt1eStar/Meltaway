@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { materialFor, meltingInto, shadowFor } from '../materials';
-import type { Body } from '../physics/body';
+import { centroid, type Body } from '../physics/body';
 
 /** Smooth points drawn between two physics points. */
 const SMOOTH = 4;
@@ -10,6 +10,9 @@ export class BlobMesh {
   readonly group = new THREE.Group();
   /** 1 right after a hard hit, fading to 0. */
   impact = 0;
+  /** A ripple that will arrive after `wait` seconds. */
+  private coming = 0;
+  private wait = 0;
   private readonly mesh: THREE.Mesh;
   private readonly position: THREE.BufferAttribute;
   private readonly tilt: THREE.BufferAttribute;
@@ -37,9 +40,20 @@ export class BlobMesh {
     this.group.add(shadow, this.mesh);
   }
 
+  /** React to something nearby after a short delay. */
+  rippleIn(seconds: number, strength: number): void {
+    if (strength <= Math.max(this.coming, this.impact)) return;
+    this.coming = strength;
+    this.wait = seconds;
+  }
+
   /** Redraw the outline. `blend` is the position between the last two physics steps. */
   update(blend: number, dt: number): void {
     this.impact *= Math.exp(-3.2 * dt);
+    if (this.coming > 0 && (this.wait -= dt) <= 0) {
+      this.impact = Math.max(this.impact, this.coming);
+      this.coming = 0;
+    }
     const data = this.mesh.userData, { melt, tier } = this.body;
     data.impact = this.impact;
     data.melt = melt;
@@ -101,6 +115,14 @@ export class BlobLayer {
   hit(body: Body, speed: number): void {
     const blob = this.blobs.get(body.id);
     if (blob) blob.impact = Math.max(blob.impact, Math.min(1, speed / 22));
+  }
+
+  /** A wave that travels outward through the pile and fades with distance. */
+  ripple(bodies: Body[], x: number, y: number, strength: number): void {
+    for (const body of bodies) {
+      const c = centroid(body), far = Math.hypot(c.x - x, c.y - y);
+      this.blobs.get(body.id)?.rippleIn(far / 16, strength * Math.exp(-far / 4));
+    }
   }
 
   update(bodies: Body[], blend: number, dt: number): void {

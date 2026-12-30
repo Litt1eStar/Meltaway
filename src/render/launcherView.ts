@@ -4,7 +4,7 @@ import { config } from '../config';
 import type { Game } from '../game/game';
 import { guidePath } from '../game/launcher';
 import { TIER_RADIUS } from '../game/tiers';
-import { createBody } from '../physics/body';
+import { createBody, type Body } from '../physics/body';
 import { BlobMesh } from './blobMesh';
 
 const DOTS = 48;
@@ -16,8 +16,13 @@ export class LauncherView {
   private readonly dots: THREE.Mesh[] = [];
   private readonly ring: THREE.Mesh;
   private loaded: BlobMesh | null = null;
+  private body: Body | null = null;
   private loadedTier = 0;
   private seen = '';
+  /** How far the loaded blob is stretched along the aim, and how fast that changes. */
+  private stretch = 0;
+  private stretchSpeed = 0;
+  private lastReadiness = 1;
 
   constructor() {
     const material = new THREE.MeshBasicNodeMaterial({ transparent: true, opacity: 0.55 });
@@ -33,15 +38,38 @@ export class LauncherView {
     this.group.position.z = 2;
   }
 
+  /** Stretch the loaded blob toward the aim with a springy movement. Its area stays the same. */
+  private pull(angle: number, target: number, dt: number): void {
+    const body = this.body!;
+    // Small steps keep the spring stable when a frame takes long.
+    for (let left = Math.min(dt, 0.05); left > 0; left -= 0.008) {
+      const h = Math.min(left, 0.008);
+      this.stretchSpeed += ((target - this.stretch) * 520 - this.stretchSpeed * 13) * h;
+      this.stretch += this.stretchSpeed * h;
+    }
+    const long = 1 + Math.max(-0.3, Math.min(0.3, this.stretch)), dx = Math.sin(angle), dy = -Math.cos(angle);
+    for (let k = 0; k < 2 * body.n; k += 2) {
+      const x = body.rest[k], y = body.rest[k + 1], along = x * dx + y * dy, across = x * dy - y * dx;
+      body.pos[k] = body.last[k] = dx * along * long + (dy * across) / long;
+      body.pos[k + 1] = body.last[k + 1] = dy * along * long - (dx * across) / long;
+    }
+  }
+
   update(game: Game, aiming: boolean, dt: number): void {
     if (game.current !== this.loadedTier) {
       if (this.loaded) { this.group.remove(this.loaded.group); this.loaded.dispose(); }
       this.loadedTier = game.current;
-      this.loaded = new BlobMesh(createBody(game.current, 0, 0, TIER_RADIUS[game.current]));
+      this.body = createBody(game.current, 0, 0, TIER_RADIUS[game.current]);
+      this.loaded = new BlobMesh(this.body);
       this.loaded.group.position.set(0, config.launcherY, 0);
       this.group.add(this.loaded.group);
       this.seen = '';
     }
+    // After a shot the next blob arrives wobbling.
+    if (game.readiness < this.lastReadiness) this.stretchSpeed = -5;
+    this.lastReadiness = game.readiness;
+    this.pull(game.angle, aiming ? 0.13 : 0, dt);
+
     // The next blob pops in while reloading, slightly too big and then right.
     const t = game.readiness;
     this.loaded!.update(1, dt);

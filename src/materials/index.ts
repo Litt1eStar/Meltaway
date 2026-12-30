@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { attribute, exp, float, fract, length, max, mix, positionLocal, positionWorld, pow, renderOutput, screenCoordinate, sin, smoothstep, sqrt, time, userData, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, exp, float, floor, fract, length, max, mix, positionLocal, positionWorld, pow, renderOutput, screenCoordinate, sin, smoothstep, sqrt, time, userData, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { honey } from './honey';
+import { metal } from './metal';
 import { placeholder } from './placeholder';
 import type { Material, Node, Surface } from './types';
 import { water } from './water';
@@ -10,7 +11,7 @@ const TIERS: Material[] = [
   water,
   water,
   honey,
-  placeholder(0.42, 0.46, 0.54),
+  metal,
   placeholder(0.05, 0.4, 0.17),
   placeholder(0.8, 0.72, 0.6),
   placeholder(0.08, 0.09, 0.42),
@@ -36,11 +37,11 @@ function surface(): Surface {
 }
 
 /**
- * Turns light into the final screen colour, with a film-like limit on bright areas and a little noise that hides colour steps.
+ * Turns light into the final screen colour, with a film-like limit on bright areas and fine moving grain that also hides colour steps.
  * Every material must end with this. Three.js can do it for the whole screen, but its extra pass took most of the frame on weak devices.
  */
 export const toScreen = (light: Node): Node =>
-  renderOutput(vec4(light, 1), THREE.NeutralToneMapping, THREE.SRGBColorSpace).rgb.add(fract(sin(screenCoordinate.x.mul(12.9898).add(screenCoordinate.y.mul(78.233))).mul(43758.5453)).sub(0.5).mul(0.004));
+  renderOutput(vec4(light, 1), THREE.NeutralToneMapping, THREE.SRGBColorSpace).rgb.add(fract(sin(screenCoordinate.x.mul(12.9898).add(screenCoordinate.y.mul(78.233)).add(floor(time.mul(18)).mod(50).mul(3.7))).mul(43758.5453)).sub(0.5).mul(0.011));
 
 function build(color: Node): THREE.MeshBasicNodeMaterial {
   const material = new THREE.MeshBasicNodeMaterial();

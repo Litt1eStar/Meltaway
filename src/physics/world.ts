@@ -33,6 +33,8 @@ export function createWorld(options: WorldOptions = {}): World {
   const found = new Map<number, Contact>();
   const boxes: Float32Array[] = [];
   let calmTime = 0;
+  /** Seconds the whole pile has been slow, but not yet still. */
+  let slowTime = 0;
 
   const record = (a: Body, b: Body | null): void => {
     const key = b ? Math.min(a.id, b.id) * 1e6 + Math.max(a.id, b.id) : a.id * 1e6;
@@ -74,7 +76,7 @@ export function createWorld(options: WorldOptions = {}): World {
       // Touching blobs lose a little speed, and slow ones lose more, so piles come to rest.
       if (!b.touched || contactDamping === 0) continue;
       const slow = Math.max(0, 1 - speed / config.settleSpeed);
-      const drag = Math.exp(-(contactDamping + config.settleDamping * slow) * h);
+      const drag = Math.exp(-(contactDamping + config.settleDamping * slow * (1 + config.settleGrowth * slowTime)) * h);
       for (let k = 0; k < 2 * b.n; k++) b.vel[k] *= drag;
     }
   };
@@ -110,7 +112,7 @@ export function createWorld(options: WorldOptions = {}): World {
       if (i >= 0) bodies.splice(i, 1);
       world.wake();
     },
-    wake() { world.asleep = false; calmTime = 0; },
+    wake() { world.asleep = false; calmTime = slowTime = 0; },
     step() {
       for (const b of bodies) b.last.set(b.pos);
       if (world.asleep) return;
@@ -119,7 +121,10 @@ export function createWorld(options: WorldOptions = {}): World {
       const dt = 1 / config.stepsPerSecond;
       inspect(); // a broken blob must not disturb its neighbours
       for (let i = 0; i < config.substeps; i++) smallStep(dt / config.substeps);
-      calmTime = inspect() < config.sleepSpeed ? calmTime + dt : 0;
+      const fastest = inspect();
+      calmTime = fastest < config.sleepSpeed ? calmTime + dt : 0;
+      // A blob balanced on another can creep for many seconds. Holding on more and more firmly ends that smoothly.
+      slowTime = fastest < config.settleSpeed ? slowTime + dt : 0;
       if (calmTime >= config.sleepAfter) {
         world.asleep = true;
         for (const b of bodies) b.vel.fill(0);
