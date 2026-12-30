@@ -39,6 +39,7 @@ test('the same seed loads the same small tiers', () => {
 });
 
 test('the guide ends where the real shot first hits', () => {
+  config.merging = false; // this test puts the same pile back after every shot
   const game = createGame(3);
   for (const a of [-0.5, 0.2, 0.6, -0.1, 0.35, -0.7]) { game.aim(a); game.shoot(); wait(game, 1.5); }
   wait(game, 5);
@@ -67,5 +68,6 @@ test('the guide ends where the real shot first hits', () => {
   }
   console.log(`guide checked for ${checked} of 20 angles, worst error ${worst.toFixed(3)}`);
   expect(checked).toBeGreaterThan(12);
+  config.merging = true;
   expect(worst).toBeLessThan(0.125);
 });
