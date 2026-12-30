@@ -35,6 +35,7 @@ export function createQualityGuard(stage: Stage): (gap: number) => void {
 export async function createStage(forceWebGL: boolean): Promise<Stage> {
   const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL });
   await renderer.init();
+  renderer.toneMapping = THREE.NeutralToneMapping;
   document.body.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();

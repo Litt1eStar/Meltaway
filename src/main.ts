@@ -3,7 +3,8 @@ import { listenToPointer } from './input/pointer';
 import { BlobLayer } from './render/blobMesh';
 import { LauncherView } from './render/launcherView';
 import { createQualityGuard, createStage } from './render/renderer';
-import { createContainer } from './render/scene';
+import { prepareMaterials } from './render/prepare';
+import { createSet } from './render/scene';
 
 async function start(): Promise<void> {
   const params = new URLSearchParams(location.search);
@@ -12,7 +13,8 @@ async function start(): Promise<void> {
 
   const blobs = new BlobLayer();
   const launcher = new LauncherView();
-  stage.scene.add(createContainer(), blobs.group, launcher.group);
+  stage.scene.add(createSet(), blobs.group, launcher.group);
+  await prepareMaterials(stage);
 
   const pointer = listenToPointer(stage.renderer.domElement, {
     toWorld: stage.toWorld,
@@ -45,9 +47,11 @@ async function start(): Promise<void> {
     const gap = now - before;
     before = now;
     // A hidden tab stops the loop, so the first frame back must not jump ahead.
-    game.update(Math.min(gap / 1000, 0.05) * playback.speed);
-    blobs.update(game.world.bodies, game.blend);
-    launcher.update(game, pointer.aiming || params.has('speedtest'));
+    const dt = Math.min(gap / 1000, 0.05) * playback.speed;
+    const events = game.update(dt);
+    blobs.update(game.world.bodies, game.blend, dt);
+    for (const e of events) if (e.type === 'impact') blobs.hit(e.body, e.speed);
+    launcher.update(game, pointer.aiming || params.has('speedtest'), dt);
     const work = performance.now() - now;
     stage.renderer.render(stage.scene, stage.camera);
     report(work, gap);

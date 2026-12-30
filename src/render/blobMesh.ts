@@ -1,49 +1,56 @@
 import * as THREE from 'three/webgpu';
+import { materialFor, meltingInto, shadowFor } from '../materials';
 import type { Body } from '../physics/body';
 
 /** Smooth points drawn between two physics points. */
 const SMOOTH = 4;
 
-const material = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
-
-/** Plain stand-in colours for the ten materials. Phase 4 replaces them. */
-const COLORS = [0, 0x5fb4e8, 0xe8a33a, 0xa9b1bd, 0x3fa66f, 0xe9dcc9, 0x4a4fa8, 0xe39ac4, 0xe5532d, 0x8a55d6, 0x35d0b5]
-  .map((hex) => new THREE.Color(hex));
-
+/** Draws one blob: its outline filled with triangles, and a shadow behind it. */
 export class BlobMesh {
-  readonly mesh: THREE.Mesh;
+  readonly group = new THREE.Group();
+  /** 1 right after a hard hit, fading to 0. */
+  impact = 0;
+  private readonly mesh: THREE.Mesh;
   private readonly position: THREE.BufferAttribute;
+  private readonly tilt: THREE.BufferAttribute;
   private readonly smooth: Float32Array;
-  private readonly color: THREE.BufferAttribute;
-  private shown = -1;
+  private readonly normals: Float32Array;
 
   constructor(private readonly body: Body) {
     const count = body.n * SMOOTH;
     this.smooth = new Float32Array(2 * body.n);
-    this.position = new THREE.BufferAttribute(new Float32Array(3 * (count + 1)), 3);
-    this.position.setUsage(THREE.DynamicDrawUsage);
-
-    this.color = new THREE.BufferAttribute(new Float32Array(3 * (count + 1)), 3);
+    this.normals = new Float32Array(2 * count);
+    this.position = new THREE.BufferAttribute(new Float32Array(3 * (count + 1)), 3).setUsage(THREE.DynamicDrawUsage);
+    this.tilt = new THREE.BufferAttribute(new Float32Array(2 * (count + 1)), 2).setUsage(THREE.DynamicDrawUsage);
     const index: number[] = [];
     for (let i = 0; i < count; i++) index.push(count, i, (i + 1) % count);
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', this.position);
-    geometry.setAttribute('color', this.color);
+    geometry.setAttribute('tilt', this.tilt);
     geometry.setIndex(index);
-    this.mesh = new THREE.Mesh(geometry, material);
-    this.mesh.frustumCulled = false;
+    this.mesh = new THREE.Mesh(geometry, materialFor(body.tier));
+    const shadow = new THREE.Mesh(geometry, shadowFor(body.tier));
+    shadow.position.z = -3;
+    this.mesh.userData = shadow.userData = { radius: body.radius, impact: 0, melt: 1, seed: (body.id * 0.618) % 1 };
+    this.mesh.frustumCulled = shadow.frustumCulled = false;
+    this.group.add(shadow, this.mesh);
   }
 
   /** Redraw the outline. `blend` is the position between the last two physics steps. */
-  update(blend: number): void {
-    this.paint();
+  update(blend: number, dt: number): void {
+    this.impact *= Math.exp(-3.2 * dt);
+    const data = this.mesh.userData, { melt, tier } = this.body;
+    data.impact = this.impact;
+    data.melt = melt;
+    this.mesh.material = melt < 1 && tier > 1 ? meltingInto(tier) : materialFor(tier);
+
     const { n, pos, last } = this.body, p = this.smooth, out = this.position.array;
     let cx = 0, cy = 0;
-    for (let i = 0; i < n; i++) {
-      p[2 * i] = last[2 * i] + (pos[2 * i] - last[2 * i]) * blend;
-      p[2 * i + 1] = last[2 * i + 1] + (pos[2 * i + 1] - last[2 * i + 1]) * blend;
-      cx += p[2 * i]; cy += p[2 * i + 1];
+    for (let i = 0; i < 2 * n; i += 2) {
+      p[i] = last[i] + (pos[i] - last[i]) * blend;
+      p[i + 1] = last[i + 1] + (pos[i + 1] - last[i + 1]) * blend;
+      cx += p[i]; cy += p[i + 1];
     }
     let k = 0;
     for (let i = 0; i < n; i++) {
@@ -59,21 +66,27 @@ export class BlobMesh {
     out[k] = cx / n;
     out[k + 1] = cy / n;
     this.position.needsUpdate = true;
+    this.updateTilt();
   }
 
-  /** While melting, fade from the parents' colour to the new one. */
-  private paint(): void {
-    const { tier, melt } = this.body;
-    if (melt === this.shown) return;
-    this.shown = melt;
-    const c = COLORS[tier].clone();
-    if (melt < 1) c.lerp(COLORS[tier - 1], 1 - melt);
-    const last = this.color.count - 1;
-    for (let i = 0; i <= last; i++) {
-      const s = i === last ? 1.15 : 0.6;
-      this.color.setXYZ(i, c.r * s, c.g * s, c.b * s);
+  /** Outline directions, softened so that sharp corners do not show as streaks. */
+  private updateTilt(): void {
+    const p = this.position.array, out = this.tilt.array, count = out.length / 2 - 1, m = 2 * count, soft = this.normals;
+    for (let i = 0; i < count; i++) {
+      const a = 3 * (i === 0 ? count - 1 : i - 1), b = 3 * (i === count - 1 ? 0 : i + 1);
+      const x = p[b + 1] - p[a + 1], y = p[a] - p[b], len = Math.sqrt(x * x + y * y) || 1;
+      out[2 * i] = x / len; out[2 * i + 1] = y / len;
     }
-    this.color.needsUpdate = true;
+    for (let pass = 0; pass < 3; pass++) {
+      const wide = 2 * (pass + 1);
+      for (let k = 0; k < m; k++) soft[k] = out[k] * 0.5 + (out[(k + m - wide) % m] + out[(k + wide) % m]) * 0.25;
+      out.set(soft);
+    }
+    for (let k = 0; k < m; k += 2) {
+      const len = Math.sqrt(out[k] * out[k] + out[k + 1] * out[k + 1]) || 1;
+      out[k] /= len; out[k + 1] /= len;
+    }
+    this.tilt.needsUpdate = true;
   }
 
   dispose(): void { this.mesh.geometry.dispose(); }
@@ -82,25 +95,31 @@ export class BlobMesh {
 /** Keeps one mesh for every blob in the world. */
 export class BlobLayer {
   readonly group = new THREE.Group();
-  private readonly meshes = new Map<number, BlobMesh>();
+  private readonly blobs = new Map<number, BlobMesh>();
 
-  update(bodies: Body[], blend: number): void {
+  /** Make a blob react to being hit. */
+  hit(body: Body, speed: number): void {
+    const blob = this.blobs.get(body.id);
+    if (blob) blob.impact = Math.max(blob.impact, Math.min(1, speed / 22));
+  }
+
+  update(bodies: Body[], blend: number, dt: number): void {
     const alive = new Set<number>();
     for (const body of bodies) {
       alive.add(body.id);
-      let blob = this.meshes.get(body.id);
+      let blob = this.blobs.get(body.id);
       if (!blob) {
         blob = new BlobMesh(body);
-        this.meshes.set(body.id, blob);
-        this.group.add(blob.mesh);
+        this.blobs.set(body.id, blob);
+        this.group.add(blob.group);
       }
-      blob.update(blend);
+      blob.update(blend, dt);
     }
-    for (const [id, blob] of this.meshes) {
+    for (const [id, blob] of this.blobs) {
       if (alive.has(id)) continue;
-      this.group.remove(blob.mesh);
+      this.group.remove(blob.group);
       blob.dispose();
-      this.meshes.delete(id);
+      this.blobs.delete(id);
     }
   }
 }

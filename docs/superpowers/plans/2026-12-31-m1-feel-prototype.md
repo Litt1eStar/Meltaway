@@ -348,7 +348,7 @@ Branch: `feat/m1-phase-3-phone`
 ### Gate C: fast enough for shaders?
 
 - [x] There is clear spare time per frame for materials: about 13 ms of 16.7 ms before drawing. The cost of drawing itself was not measured separately
-- [x] **Our decision:** passed
+- [x] **Our decision:** passed. Note: the test marked this run "not valid", because there was a pause of over half a second at some point. The frame numbers themselves look normal, but the cause was not confirmed, so the next phone test must confirm them
 
 ---
 
@@ -360,10 +360,10 @@ Branch: `feat/m1-phase-4-materials`
 
 **Files:** `src/materials/types.ts`, `src/materials/placeholder.ts`, `src/render/blobMesh.ts`
 
-- [ ] Add inner rings to the blob mesh that rise toward the centre, so light sees a rounded surface
-- [ ] Give the shader thickness, distance to the edge, pressure and recent impact
-- [ ] Define one interface for every material: surface, movement (density, damping, softness) and particles
-- [ ] Move the plain colours to this interface
+- [x] Make light see a rounded surface. (Changed: the shader calculates the round shape from the outline direction, so no inner rings are needed)
+- [x] Give the shader thickness, distance to the edge and recent impact. (Pressure is left out until a material needs it)
+- [ ] Define one interface for every material: surface (done), movement (density, damping, softness; comes with honey) and particles (Phase 5)
+- [x] Move the plain colours to this interface
 
 **Check:** blobs look round and stay smooth when badly squashed, in both graphics modes.
 **Commit:** `feat: add blob surface and material interface`
@@ -372,10 +372,10 @@ Branch: `feat/m1-phase-4-materials`
 
 **Files:** `src/render/scene.ts`
 
-- [ ] Dark, calm backdrop with soft light shapes, drawn to its own texture for water and honey to bend
-- [ ] A designed light environment for the metal to reflect
-- [ ] Shared lights and a shared bright rim
-- [ ] A container that looks designed, not like a box outline
+- [x] Dark, calm backdrop with soft light shapes that water and honey can bend. (Changed: calculated in the shader, not stored in a texture. Sharper, and no extra drawing pass)
+- [x] A designed light environment for the metal to reflect
+- [x] Shared lights and a shared bright rim
+- [x] A container that looks designed, not like a box outline
 
 **Check:** the empty stage already looks good in a screenshot, and you approve it.
 **Commit:** `feat: add stage and lighting`
@@ -384,8 +384,10 @@ Branch: `feat/m1-phase-4-materials`
 
 **Files:** `src/materials/water.ts`
 
-- [ ] Bends the backdrop, sharp highlights, quick ripples after impact
-- [ ] Light pattern on the floor below it
+- [x] Bends the backdrop, sharp highlights, quick ripples after impact
+- [x] Light pattern behind and below it
+- [ ] Phone speed with materials (run `?speedtest` again)
+- [ ] **Your decision on the stage and water:** ______
 
 **Check:** easy to see on a small screen, works in both modes, speed measured. **You approve the still, the motion and the play.**
 **Commit:** `feat: add water`

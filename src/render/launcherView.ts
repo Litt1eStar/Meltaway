@@ -19,31 +19,31 @@ export class LauncherView {
   private seen = '';
 
   constructor() {
-    const material = new THREE.MeshBasicNodeMaterial({ color: 0x9aa3ba });
+    const material = new THREE.MeshBasicNodeMaterial({ color: 0xcfd8ee, transparent: true, opacity: 0.55 });
     const circle = new THREE.CircleGeometry(0.06, 12);
     for (let i = 0; i < DOTS; i++) {
       const dot = new THREE.Mesh(circle, material);
       this.dots.push(dot);
       this.group.add(dot);
     }
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48), material);
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64), material);
     this.group.add(this.ring);
     this.group.position.z = 2;
   }
 
-  update(game: Game, aiming: boolean): void {
+  update(game: Game, aiming: boolean, dt: number): void {
     if (game.current !== this.loadedTier) {
-      if (this.loaded) { this.group.remove(this.loaded.mesh); this.loaded.dispose(); }
+      if (this.loaded) { this.group.remove(this.loaded.group); this.loaded.dispose(); }
       this.loadedTier = game.current;
       this.loaded = new BlobMesh(createBody(game.current, 0, 0, TIER_RADIUS[game.current]));
-      this.loaded.update(1);
-      this.loaded.mesh.position.set(0, config.launcherY, 0);
-      this.group.add(this.loaded.mesh);
+      this.loaded.group.position.set(0, config.launcherY, 0);
+      this.group.add(this.loaded.group);
       this.seen = '';
     }
     // The next blob pops in while reloading, slightly too big and then right.
     const t = game.readiness;
-    this.loaded!.mesh.scale.setScalar(Math.max(0.001, 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2));
+    this.loaded!.update(1, dt);
+    this.loaded!.group.scale.setScalar(Math.max(0.001, 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2));
 
     // Flying the ghost costs time, so only do it when something changed.
     const state = `${game.angle.toFixed(4)} ${game.current} ${aiming}`;
