@@ -23,8 +23,8 @@
 | **Gate B** | **You decide: is the merge satisfying?** | | |
 | 3. Phone | It runs well on your phone | 13 | Done, Gate C passed |
 | **Gate C** | **We decide: is it fast enough for shaders?** | | |
-| 4. Materials | Water, honey and liquid metal | 14 to 19 | In progress |
-| 5. Polish | Particles, motion, final colour | 20 to 23 | Not started |
+| 4. Materials | Water, honey and liquid metal | 14 to 19 | Built and tested, judge at Gate D |
+| 5. Polish | Particles, motion, final colour | 20 to 23 | Built. Left: phone speed, online link, Gate D |
 | **Gate D** | **You decide: is M1 finished?** | | |
 
 **How to read this:** `[ ]` is not done, `[x]` is done and checked. At each gate, work stops until you say yes.
@@ -400,7 +400,7 @@ Branch: `feat/m1-phase-4-materials`
 
 - [x] Amber, darker where thick, warm inner glow, slow highlights
 - [x] Heavy, strongly damped movement (`MOVEMENT` in `src/config.ts`; wobbles about half as much as water)
-- [ ] **Your decision on honey:** ______
+- [x] **Your decision on honey:** no objection; you asked to continue without stopping. Judge it at Gate D
 
 **Check:** same as water, and impossible to confuse with it. **You approve it.**
 **Commit:** `feat: add honey`
@@ -409,8 +409,8 @@ Branch: `feat/m1-phase-4-materials`
 
 **Files:** `src/materials/metal.ts`
 
-- [ ] Mirror-like reflections that slide as it wobbles
-- [ ] Dense, tight, fast wobble
+- [x] Mirror-like reflections that slide as it wobbles
+- [x] Dense, tight, fast wobble
 
 **Check:** same as water, and all three look like one family side by side. **You approve it.**
 **Commit:** `feat: add liquid metal`
@@ -419,8 +419,8 @@ Branch: `feat/m1-phase-4-materials`
 
 **Files:** `src/materials/types.ts`, `src/render/blobMesh.ts`
 
-- [ ] During a merge, the new material spreads outward from the contact point with a glowing, uneven edge
-- [ ] It finishes with the 0.35-second melt
+- [x] During a merge, the new material spreads outward from the contact point with a glowing, uneven edge
+- [x] It finishes with the melt (your setting: 0.6 seconds for radius 1)
 
 **Check:** water to honey and honey to metal both look like a change of substance. **You approve it.**
 **Commit:** `feat: add material transformation`
@@ -433,47 +433,49 @@ Branch: `feat/m1-phase-5-polish`
 
 ### Task 20: Particles
 
-**Files:** `src/particles/particles.ts`
+**Files:** `src/particles/pool.ts` (movement, tested), `src/particles/particles.ts` (drawing)
 
-- [ ] Droplets, thick drops and beads, driven by `impact` and `merge` events
-- [ ] Stronger hits throw more, with a fixed maximum and no new memory used while playing
+- [x] Droplets, thick drops and beads, driven by `impact` and `merge` events
+- [x] Stronger hits throw more, with a fixed maximum and no new memory used while playing
 
 **Check:** phone speed still meets the target, and small merges stay quiet.
 **Commit:** `feat: add particles`
 
 ### Task 21: Everything reacts
 
-**Files:** `src/render/launcherView.ts`, `src/render/scene.ts`, `src/main.ts`
+**Files:** `src/render/feedback.ts`, `src/render/launcherView.ts`, `src/main.ts`
 
-- [ ] The loaded blob stretches toward the aim, snaps back when fired, and the next one wobbles in
-- [ ] Merges send a soft ripple through the pile
-- [ ] Gentle camera movement for large merges only, and short slow motion for the largest
-- [ ] Reduced movement for players whose device asks for it
+- [x] The loaded blob stretches toward the aim, snaps back when fired, and the next one wobbles in
+- [x] Merges send a soft ripple through the pile
+- [x] Gentle camera movement for large merges only, and short slow motion for the largest
+- [x] Reduced movement for players whose device asks for it
 
 **Check:** shooting stays immediate, and nothing delays the player.
 **Commit:** `feat: add motion feedback`
 
 ### Task 22: Final image
 
-**Files:** `src/render/post.ts`
+**Files:** `src/materials/index.ts` (`toScreen`), `src/particles/particles.ts` (flashes)
 
-- [ ] High dynamic range, film-like colour, controlled glow, fine grain. (The first two are already in each material. A full-screen glow pass is expensive on phones, so make glow inside materials there)
-- [ ] Glow is reduced on the Light level
+- [x] High dynamic range, film-like colour, controlled glow, fine grain. (The first two are already in each material. A full-screen glow pass is expensive on phones, so there is no full-screen pass. Glow comes from the materials and from soft flashes behind merges)
+- [ ] Glow is reduced on the Light level. (Not needed now: flashes are cheap. Light throws half the drops instead)
 
 **Check:** before and after screenshots, highlights keep their detail, and the phone target still holds. **You approve it.**
 **Commit:** `feat: add final image`
 
 ### Task 23: Final checks
 
-- [ ] Resting, volume, stability and aiming tests pass
-- [ ] First download is under 1 MB compressed. Measured: ______
-- [ ] 60 frames per second with 30 blobs on the RTX 3070: ______ and on the Intel chip: ______
-- [ ] At least 50 frames per second on your phone with materials: ______
-- [ ] Correct on WebGPU and WebGL 2
+- [x] Resting, volume, stability and aiming tests pass (55 tests, 2,000 random shots)
+- [x] First download is under 1 MB compressed. Measured: **0.24 MB**
+- [ ] 60 frames per second with 30 blobs on the RTX 3070: not measured (the test browser uses the Intel chip) and on the Intel chip: 165 at phone size before particles were added; at 3840x2160 with 24 to 30 moving blobs, 53 (WebGL 2) and 61 (WebGPU)
+- [ ] At least 50 frames per second on your phone with materials: ______ (you asked to skip this for now. The last phone result, before the speed fix, was 48)
+- [x] Correct on WebGPU and WebGL 2, also in the production build
 - [ ] With your permission, put it on a private or unlisted `https` link
 - [ ] Opens and plays from inside the X app on your phone
 
 **Commit:** `chore: finish M1 checks`
+
+**Also changed in this phase:** a pile that is almost still now settles more and more firmly (`settleGrowth`). Before, a blob balanced on another could creep for 7 seconds.
 
 ### Gate D: is M1 finished?
 
