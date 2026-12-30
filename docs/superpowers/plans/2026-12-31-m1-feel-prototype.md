@@ -19,9 +19,9 @@
 | 0. Setup | Project folder, agent files, Git | 0 | Done |
 | 1. Grey blobs | You can aim, shoot and squash grey blobs | 1 to 8 | Done, Gate A passed |
 | **Gate A** | **You decide: is the squish fun?** | | |
-| 2. Merging | Blobs melt together, in all ten sizes | 9 to 12 | Built and tested, waiting for Gate B |
+| 2. Merging | Blobs melt together, in all ten sizes | 9 to 12 | Done, Gate B passed |
 | **Gate B** | **You decide: is the merge satisfying?** | | |
-| 3. Phone | It runs well on your phone | 13 | Not started |
+| 3. Phone | It runs well on your phone | 13 | Waiting for the phone test |
 | **Gate C** | **We decide: is it fast enough for shaders?** | | |
 | 4. Materials | Water, honey and liquid metal | 14 to 19 | Not started |
 | 5. Polish | Particles, motion, final colour | 20 to 23 | Not started |
@@ -321,9 +321,7 @@ Branch: `feat/m1-phase-2-merging`
 
 ### Gate B: is the merge satisfying?
 
-- [ ] It looks like melting, not swapping one picture for another
-- [ ] Chains are exciting and never explode the pile
-- [ ] **Your decision:** ______
+- [x] **Your decision:** approved, with melt time 0.6, neck width 0.5, reach strength 46
 
 ---
 
@@ -335,13 +333,14 @@ Branch: `feat/m1-phase-3-phone`
 
 **Files:** `src/render/renderer.ts`, `src/tuning/panel.ts`
 
-- [ ] Limit the pixel ratio to 2 and add the Light and Standard quality levels
-- [ ] Lower the quality automatically when frames stay slow
-- [ ] Add a small speed display for testing
+- [x] Limit the pixel ratio to 2 and add the Light and Standard quality levels
+- [x] Lower the quality automatically when frames stay slow
+- [x] Add a small speed display, and a speed test that runs by itself (`?speedtest`)
+- [x] Make physics about twice as fast (5.1 to 2.5 ms per step with 30 blobs), because a slowed-down browser showed it would be too slow
 - [ ] Open the game on your phone over Wi-Fi with `npm run dev -- --host`
-- [ ] Record results here: phone ______, browser ______, average frames per second with 30 blobs ______
+- [ ] Record results here: phone iPhone XR (WebGL 2 only), browser ______, average frames per second with 30 blobs ______
 
-**Good to know:** browsers allow WebGPU only on secure (`https`) pages, so the Wi-Fi test uses WebGL 2. That is the harder case, so it is the right one to test first. WebGPU on the phone is tested in Task 23.
+**Good to know:** browsers allow WebGPU only on secure (`https`) pages, so the Wi-Fi test uses WebGL 2. That is the harder case, so it is the right one to test first. The iPhone XR has no WebGPU, so WebGL 2 is also what it will use in the finished game.
 
 **Check:** at least 50 frames per second with 30 grey blobs, and touch aiming feels immediate.
 **Commit:** `feat: add quality levels`
@@ -467,7 +466,7 @@ Branch: `feat/m1-phase-5-polish`
 - [ ] At least 50 frames per second on your phone with materials: ______
 - [ ] Correct on WebGPU and WebGL 2
 - [ ] With your permission, put it on a private or unlisted `https` link
-- [ ] Opens and plays from inside the X app, and with WebGPU on your phone if it is supported
+- [ ] Opens and plays from inside the X app on your phone
 
 **Commit:** `chore: finish M1 checks`
 

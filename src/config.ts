@@ -36,16 +36,16 @@ export const config = {
   // Merging
   merging: true,
   /** Seconds, for a new blob of radius 1. */
-  meltTime: 0.35,
+  meltTime: 0.6,
   /** Width of the first neck between two merging blobs, compared with their radius. */
-  neckSize: 0.45,
+  neckSize: 0.5,
   /** Parents that collide at this speed melt twice as fast. */
   meltHurrySpeed: 15,
   /** Extra smoothness while melting, so a hard hit cannot crease the new blob. */
   meltSmoothHz: 45,
   /** How close matching blobs must be to lean toward each other, compared with their radius. */
   reachGap: 0.4,
-  reachPull: 25,
+  reachPull: 46,
   /** A merge this many seconds after the last one counts as a chain. */
   chainTime: 1.2,
 
