@@ -18,7 +18,7 @@ export const boxesTouch = (a: Float32Array, b: Float32Array): boolean =>
   a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 /** The latest overlap found by `pushApart`. */
-export const hit = { x: 0, y: 0, speed: 0 };
+export const hit = { x: 0, y: 0, speed: 0, depth: 0 };
 
 /** Push the points of `a` out of `b`. Returns whether any point was inside. */
 function pushPoints(a: Body, b: Body, boxB: Float32Array, h: number, solve: boolean): boolean {
@@ -57,6 +57,7 @@ function pushPoints(a: Body, b: Body, boxB: Float32Array, h: number, solve: bool
     const u = a.vel, v = b.vel;
     const impact = -((u[k] - s * v[j0] - t * v[j1]) * nx + (u[k + 1] - s * v[j0 + 1] - t * v[j1 + 1]) * ny);
     if (!found || impact > hit.speed) { hit.x = x; hit.y = y; hit.speed = impact; }
+    if (!found || best > hit.depth ** 2) hit.depth = Math.sqrt(best);
     found = true;
     if (!solve) return true;
 
@@ -90,25 +91,26 @@ function pushPoints(a: Body, b: Body, boxB: Float32Array, h: number, solve: bool
 /** Separate two blobs. The strongest hit is left in `hit`. */
 export function pushApart(a: Body, b: Body, boxA: Float32Array, boxB: Float32Array, h: number): boolean {
   const first = pushPoints(a, b, boxB, h, true);
-  const { x, y, speed } = hit;
+  const { x, y, speed, depth } = hit;
   const second = pushPoints(b, a, boxA, h, true);
   if (first && (!second || speed > hit.speed)) { hit.x = x; hit.y = y; hit.speed = speed; }
+  if (first && (!second || depth > hit.depth)) hit.depth = depth;
   return first || second;
 }
 
 export const overlaps = (a: Body, b: Body, boxA: Float32Array, boxB: Float32Array): boolean =>
   pushPoints(a, b, boxB, 1, false) || pushPoints(b, a, boxA, 1, false);
 
-/** Keep points inside the container. Returns whether the floor was touched. The strongest hit is left in `hit`. */
-export function keepInside(b: Body): { floor: boolean; wall: boolean } {
+/** Keep points inside the container. `wall` is -1 for the left wall, 1 for the right one. The strongest hit is left in `hit`. */
+export function keepInside(b: Body): { floor: boolean; wall: number } {
   const { pos, prev, n } = b, limit = config.halfWidth;
-  let floor = false, wall = false;
+  let floor = false, wall = 0;
   hit.speed = 0;
   for (let i = 0; i < n; i++) {
     const k = 2 * i;
     const over = Math.abs(pos[k]) - limit;
     if (over > 0) {
-      wall = true;
+      wall = Math.sign(pos[k]);
       const speed = b.vel[k] * Math.sign(pos[k]);
       if (speed > hit.speed) { hit.speed = speed; hit.x = Math.sign(pos[k]) * limit; hit.y = pos[k + 1]; }
       pos[k] = Math.sign(pos[k]) * limit;
@@ -128,15 +130,34 @@ export function keepInside(b: Body): { floor: boolean; wall: boolean } {
   return { floor, wall };
 }
 
-/** Points that hit a wall or the floor fast bounce back. Call after speeds are updated. */
-export function bounceOffWalls(b: Body, before: Float32Array): void {
-  const { pos, vel, n } = b, limit = config.halfWidth - 1e-5;
-  for (let i = 0; i < n; i++) {
-    const k = 2 * i;
-    if (Math.abs(pos[k]) >= limit) {
-      const side = Math.sign(pos[k]), into = before[k] * side;
-      if (into > 2) vel[k] = -side * into * config.wallBounce;
+/**
+ * Take some speed from a blob while it pushes itself away from the floor or a wall.
+ * The skin already springs back by itself, so this decides how high it bounces.
+ */
+export function softenBounce(b: Body, floor: boolean, wall: number, h: number): void {
+  const { vel, n } = b;
+  let vx = 0, vy = 0;
+  for (let i = 0; i < n; i++) { vx += vel[2 * i]; vy += vel[2 * i + 1]; }
+  vx /= n; vy /= n;
+  const lose = Math.exp(-(1 - config.wallBounce) * 60 * h / Math.sqrt(b.radius)) - 1;
+  const dx = wall !== 0 && vx * wall < 0 ? vx * lose : 0;
+  const dy = floor && vy > 0 ? vy * lose : 0;
+  if (dx === 0 && dy === 0) return;
+  for (let i = 0; i < n; i++) { vel[2 * i] += dx; vel[2 * i + 1] += dy; }
+}
+
+/** Slide two blobs apart when they overlap so deeply that their outlines no longer know which way is out. */
+export function untangle(a: Body, b: Body, boxA: Float32Array, boxB: Float32Array, depth: number, h: number): void {
+  let dx = (boxB[0] + boxB[2] - boxA[0] - boxA[2]) / 2, dy = (boxB[1] + boxB[3] - boxA[1] - boxA[3]) / 2;
+  let far = Math.hypot(dx, dy);
+  if (depth < 0.25 * Math.min(a.radius, b.radius) && far > 0.4 * (a.radius + b.radius)) return;
+  if (far < 1e-4) { dx = 0; dy = far = 1; }
+  const move = (2 * config.separateSpeed * h) / far;
+  const massA = a.n / a.invMass, massB = b.n / b.invMass, partA = massB / (massA + massB);
+  for (const [body, part] of [[a, -partA], [b, 1 - partA]] as const) {
+    for (let i = 0; i < body.n; i++) {
+      body.pos[2 * i] += dx * move * part; body.prev[2 * i] += dx * move * part;
+      body.pos[2 * i + 1] += dy * move * part; body.prev[2 * i + 1] += dy * move * part;
     }
-    if (pos[k + 1] <= 1e-5 && before[k + 1] < -2) vel[k + 1] = -before[k + 1] * config.wallBounce;
   }
 }

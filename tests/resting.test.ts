@@ -55,3 +55,12 @@ test('broken blobs recover', () => {
     expect(bounds(b).maxX - bounds(b).minX).toBeLessThan(2.6);
   }
 });
+
+test('a blob stuck inside another one gets out', () => {
+  const world = createWorld();
+  const a = ball(4, 0, 1), b = ball(4, 0.05, 1.05);
+  world.add(a); world.add(b);
+  run(world, 1.5);
+  const p = centroid(a), q = centroid(b);
+  expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(1.4);
+});

@@ -35,3 +35,31 @@ export function pile(count: number): World {
   }
   return world;
 }
+
+/** Total inward bending of the outline, in radians. 0 for any shape without dents. */
+export function dents(b: Body): number {
+  let sum = 0;
+  for (let i = 0; i < b.n; i++) {
+    const a = 2 * ((i + b.n - 1) % b.n), k = 2 * i, c = 2 * ((i + 1) % b.n);
+    const ux = b.pos[k] - b.pos[a], uy = b.pos[k + 1] - b.pos[a + 1], vx = b.pos[c] - b.pos[k], vy = b.pos[c + 1] - b.pos[k + 1];
+    sum += Math.max(0, -Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy));
+  }
+  return sum;
+}
+
+/** Shoot a blob straight at the floor and watch its outline. */
+export function floorHit(tier: number) {
+  const world = createWorld();
+  const b = ball(tier, 0, 8);
+  setVelocity(b, 0, -28);
+  world.add(b);
+  let worst = 0, total = 0, count = 0, flattest = 1;
+  for (let i = 0; i < 60; i++) {
+    world.step();
+    if (!b.touched) continue;
+    const d = dents(b), box = bounds(b);
+    worst = Math.max(worst, d); total += d; count++;
+    flattest = Math.min(flattest, (box.maxY - box.minY) / (2 * b.radius));
+  }
+  return { worst, average: total / count, flattest };
+}

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { bodyArea, centroid, createBody } from '../src/physics/body';
 import { createWorld } from '../src/physics/world';
-import { ball, bounds, run } from './helpers';
+import { ball, bounds, floorHit, run } from './helpers';
 import { config } from '../src/config';
 
 test('a new blob has the right area and centre', () => {
@@ -35,4 +35,10 @@ test('free fall keeps shape and matches gravity', () => {
   expect(Math.abs(fallen / (0.5 * config.gravity) - 1)).toBeLessThan(0.01);
   const box = bounds(b);
   expect(box.maxX - box.minX).toBeCloseTo(box.maxY - box.minY, 1);
+});
+
+test.each([1, 4, 7, 10])('a hard hit squashes tier %i without denting it', (tier) => {
+  const { worst, flattest } = floorHit(tier);
+  expect(worst).toBeLessThan(0.1); // it was above 1.5 before wrinkle smoothing
+  expect(flattest).toBeLessThan(0.85); // still clearly soft
 });

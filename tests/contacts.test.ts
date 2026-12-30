@@ -24,12 +24,15 @@ test('blobs squeezed together share a flat side', () => {
   run(world, 4);
   const box = bounds(a);
   const midY = (Math.max(box.minY, bounds(b).minY) + Math.min(box.maxY, bounds(b).maxY)) / 2;
-  const side: number[] = [];
+  const side: { x: number; y: number }[] = [];
   for (let i = 0; i < a.n; i++) {
-    if (a.pos[2 * i] > centroid(a).x && Math.abs(a.pos[2 * i + 1] - midY) < 0.8) side.push(a.pos[2 * i]);
+    if (a.pos[2 * i] > centroid(a).x && Math.abs(a.pos[2 * i + 1] - midY) < 0.8) side.push({ x: a.pos[2 * i], y: a.pos[2 * i + 1] });
   }
   expect(side.length).toBeGreaterThan(2);
-  expect(Math.max(...side) - Math.min(...side)).toBeLessThan(0.1);
+  // Flat means close to a straight line, which may lean a little.
+  const mx = side.reduce((t, s) => t + s.x, 0) / side.length, my = side.reduce((t, s) => t + s.y, 0) / side.length;
+  const lean = side.reduce((t, s) => t + (s.x - mx) * (s.y - my), 0) / side.reduce((t, s) => t + (s.y - my) ** 2, 0);
+  for (const s of side) expect(Math.abs(s.x - mx - lean * (s.y - my))).toBeLessThan(0.05);
 });
 
 test('a small blob under a big one survives', () => {

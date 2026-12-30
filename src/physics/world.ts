@@ -1,6 +1,6 @@
 import { config } from '../config';
 import { centroid, fitQuality, polygonArea, type Body } from './body';
-import { bounceOffWalls, boxesTouch, hit, keepInside, outlineBox, pushApart } from './contacts';
+import { boxesTouch, hit, keepInside, outlineBox, pushApart, softenBounce, untangle } from './contacts';
 import { integrate, keepShape, updateVelocity } from './solver';
 
 export interface Contact {
@@ -32,7 +32,6 @@ export function createWorld(options: WorldOptions = {}): World {
   const contacts: Contact[] = [];
   const found = new Map<number, Contact>();
   const boxes: Float32Array[] = [];
-  const incoming = new Float32Array(2 * 64);
   let calmTime = 0;
 
   const record = (a: Body, b: Body | null): void => {
@@ -57,7 +56,10 @@ export function createWorld(options: WorldOptions = {}): World {
       for (let j = i + 1; j < bodies.length; j++) {
         if (!boxesTouch(boxes[i], boxes[j])) continue;
         const a = bodies[i], b = bodies[j];
-        if (pushApart(a, b, boxes[i], boxes[j], h)) { record(a, b); a.touched = b.touched = true; }
+        if (!pushApart(a, b, boxes[i], boxes[j], h)) continue;
+        record(a, b);
+        a.touched = b.touched = true;
+        untangle(a, b, boxes[i], boxes[j], hit.depth, h);
       }
     }
 
@@ -65,9 +67,9 @@ export function createWorld(options: WorldOptions = {}): World {
     for (const b of bodies) {
       const { floor, wall } = keepInside(b);
       if (floor) b.touched = true;
-      if (floor || wall) { record(b, null); incoming.set(b.vel); }
+      if (floor || wall) record(b, null);
       const speed = updateVelocity(b, h);
-      if (floor || wall) bounceOffWalls(b, incoming);
+      if (floor || wall) softenBounce(b, floor, wall, h);
 
       // Touching blobs lose a little speed, and slow ones lose more, so piles come to rest.
       if (!b.touched || contactDamping === 0) continue;
@@ -115,6 +117,7 @@ export function createWorld(options: WorldOptions = {}): World {
       contacts.length = 0;
       found.clear();
       const dt = 1 / config.stepsPerSecond;
+      inspect(); // a broken blob must not disturb its neighbours
       for (let i = 0; i < config.substeps; i++) smallStep(dt / config.substeps);
       calmTime = inspect() < config.sleepSpeed ? calmTime + dt : 0;
       if (calmTime >= config.sleepAfter) {

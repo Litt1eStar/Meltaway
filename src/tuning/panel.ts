@@ -15,9 +15,10 @@ export function openPanel(game: Game): void {
   soft.add(config, 'shapeHz', 1, 8, 0.1).name('springiness');
   soft.add(config, 'edgeHz', 8, 25, 0.5).name('skin tightness');
   soft.add(config, 'wobbleDamping', 0.5, 15, 0.1).name('wobble fades');
+  soft.add(config, 'wrinkleHz', 0, 70, 1).name('smoothness');
 
   const contact = gui.addFolder('Contact');
-  contact.add(config, 'wallBounce', 0, 0.9, 0.01).name('wall bounce');
+  contact.add(config, 'wallBounce', 0, 1, 0.01).name('wall bounce');
   contact.add(config, 'friction', 0.1, 1, 0.01).name('friction');
   contact.add(config, 'contactDamping', 0, 6, 0.1).name('pile drag');
   contact.add(config, 'settleDamping', 0, 30, 0.5).name('settling');

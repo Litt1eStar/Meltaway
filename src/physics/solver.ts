@@ -19,6 +19,33 @@ export function integrate(b: Body, h: number, gravity: number): void {
 /** The part of an error to fix in one small step so that it behaves like a spring of this frequency. */
 const springStep = (hz: number, h: number): number => Math.min(1, (2 * Math.PI * hz * h) ** 2);
 
+const field = new Float32Array(2 * 48);
+const bend = new Float32Array(2 * 48);
+
+/**
+ * Remove `amount` (0 to 1) of the shortest wrinkles from `field`, writing the change to `bend`.
+ * Taking neighbour differences twice hits short wrinkles about 40 times harder than the overall squash.
+ * The changes add up to zero, so the blob itself is not pushed.
+ */
+function wrinkleChange(n: number, amount: number): void {
+  const m = 2 * n;
+  for (let k = 0; k < m; k++) bend[k] = 2 * field[k] - field[(k + m - 2) % m] - field[(k + 2) % m];
+  field.set(bend);
+  for (let k = 0; k < m; k++) bend[k] = (-amount / 16) * (2 * field[k] - field[(k + m - 2) % m] - field[(k + 2) % m]);
+}
+
+function smoothWrinkles(b: Body, cos: number, sin: number, amount: number): void {
+  if (amount === 0) return;
+  const { pos, rest, n } = b;
+  for (let i = 0; i < n; i++) {
+    const rx = rest[2 * i], ry = rest[2 * i + 1];
+    field[2 * i] = pos[2 * i] - (cos * rx - sin * ry);
+    field[2 * i + 1] = pos[2 * i + 1] - (sin * rx + cos * ry);
+  }
+  wrinkleChange(n, amount);
+  for (let k = 0; k < 2 * n; k++) pos[k] += bend[k];
+}
+
 export function keepShape(b: Body, h: number): void {
   const { pos, rest, n } = b;
 
@@ -53,6 +80,8 @@ export function keepShape(b: Body, h: number): void {
     pos[2 * i] += (cx + cos * rx - sin * ry - pos[2 * i]) * shape;
     pos[2 * i + 1] += (cy + sin * rx + cos * ry - pos[2 * i + 1]) * shape;
   }
+
+  smoothWrinkles(b, cos, sin, springStep(config.wrinkleHz, h));
 
   // The area stays the same, which makes a squeezed blob bulge.
   let grad = 0;
@@ -98,6 +127,15 @@ export function updateVelocity(b: Body, h: number): number {
     const rx = vx - w * (pos[2 * i + 1] - cy), ry = vy + w * (pos[2 * i] - cx);
     vel[2 * i] = rx + (vel[2 * i] - rx) * keep;
     vel[2 * i + 1] = ry + (vel[2 * i + 1] - ry) * keep;
+  }
+  if (config.wrinkleFade > 0) {
+    for (let i = 0; i < n; i++) {
+      // Leave spinning alone: only movement that bends the outline fades.
+      field[2 * i] = vel[2 * i] + w * (pos[2 * i + 1] - cy);
+      field[2 * i + 1] = vel[2 * i + 1] - w * (pos[2 * i] - cx);
+    }
+    wrinkleChange(n, 1 - Math.exp(-config.wrinkleFade * h));
+    for (let k = 0; k < 2 * n; k++) vel[k] += bend[k];
   }
   return Math.hypot(vx, vy);
 }

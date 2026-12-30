@@ -246,12 +246,19 @@ Branch: `feat/m1-phase-1-grey-blobs`
 - [x] Sliders for softness, bounce, friction, damping, gravity, shot power and impact strength
 - [x] Buttons for reset, fill with 30 blobs, slow motion, and copy settings
 - [x] Load it only in development, so players never download it
-- [ ] Tune until it feels good, then save the values in `config.ts` (with the user, at Gate A)
+- [x] Save the user's values in `config.ts`: springiness 6, skin 15.5, wobble 5.7, shot 24.5, impact 1.4
 
 **Check:** sliders change the feel live, and `npm run build` output does not contain lil-gui.
 **Commit:** `feat: add tuning panel`
 
 ### Gate A: is the squish fun?
+
+**Round 1:** the user liked the feel but saw strange shapes during hits. Fixed in this phase, because shaders would make bumps more visible:
+- [x] The skin now resists wrinkles. Dents after a hard hit fell from above 1.5 to under 0.1 radians, with the same squash
+- [x] Wall bounce works again and is matched to the bounce the user chose
+- [x] Blobs stuck deep inside each other slide apart (needed for merging)
+
+**Round 2:** waiting for the user
 
 - [ ] You play for 10 minutes and still want another shot
 - [ ] No visible trembling

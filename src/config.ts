@@ -9,13 +9,17 @@ export const config = {
   gravity: 24,
 
   // Softness: how fast a blob springs back, in wobbles per second for radius 1
-  shapeHz: 3.2,
-  edgeHz: 14,
+  shapeHz: 6,
+  edgeHz: 15.5,
   areaStiffness: 0.9,
-  wobbleDamping: 5,
+  /** Small wrinkles spring flat and fade quickly. The big squash is barely touched. */
+  wrinkleHz: 60,
+  wrinkleFade: 500,
+  wobbleDamping: 5.7,
 
   // Contact
-  wallBounce: 0.45,
+  /** 0 is a dead stop, 1 keeps all the spring of the skin. */
+  wallBounce: 0.83,
   friction: 0.35,
   contactDamping: 1.2,
   /** Extra damping for touching blobs that already move slower than settleSpeed. */
@@ -32,8 +36,8 @@ export const config = {
   // Launcher
   launcherY: 13.6,
   maxAngle: (80 * Math.PI) / 180,
-  shotSpeed: 17,
+  shotSpeed: 24.5,
   /** How heavy a blob is while flying in, compared with its normal weight. */
-  impactStrength: 1,
+  impactStrength: 1.4,
   reloadTime: 0.4,
 };
