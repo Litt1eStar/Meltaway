@@ -1,0 +1,483 @@
+# M1 Feel Prototype: Implementation Plan
+
+> **For agents:** use `superpowers:executing-plans` (or `superpowers:subagent-driven-development` if the user asks for subagents). Follow `AGENTS.md`. Tick a box only when it is verified.
+
+**Goal:** prove that shooting, squashing and merging blobs feels great, with three finished materials, on desktop and phone.
+
+**Architecture:** a screen-free physics and game core in TypeScript, drawn by Three.js. Physics comes first with grey blobs, then merging, then a phone test, then materials.
+
+**Tech stack:** TypeScript, Three.js (`WebGPURenderer` and TSL), Vite, Vitest, lil-gui.
+
+**Design:** `docs/superpowers/specs/2026-12-31-material-merge-design.md`
+
+---
+
+## Progress
+
+| Phase | Result you can see | Tasks | Status |
+|---|---|---|---|
+| 0. Setup | Project folder, agent files, Git | 0 | Done |
+| 1. Grey blobs | You can aim, shoot and squash grey blobs | 1 to 8 | Not started |
+| **Gate A** | **You decide: is the squish fun?** | | |
+| 2. Merging | Blobs melt together, in all ten sizes | 9 to 12 | Not started |
+| **Gate B** | **You decide: is the merge satisfying?** | | |
+| 3. Phone | It runs well on your phone | 13 | Not started |
+| **Gate C** | **We decide: is it fast enough for shaders?** | | |
+| 4. Materials | Water, honey and liquid metal | 14 to 19 | Not started |
+| 5. Polish | Particles, motion, final colour | 20 to 23 | Not started |
+| **Gate D** | **You decide: is M1 finished?** | | |
+
+**How to read this:** `[ ]` is not done, `[x]` is done and checked. At each gate, work stops until you say yes.
+
+**Why there is not full code here:** good squish comes from tuning, so code written now would be guesswork. The plan fixes the interfaces, methods and checks instead, and the code is written test-first in each task.
+
+---
+
+## Files
+
+```
+src/
+  main.ts               starts everything, runs the frame loop
+  config.ts             every number that affects feel
+  physics/
+    body.ts             one soft blob: points, area, centre
+    solver.ts           moves blobs, keeps their shape and size
+    contacts.ts         walls and blob-to-blob contact
+    world.ts            owns all blobs, fixed time step, sleeping
+  game/
+    tiers.ts            the ten sizes
+    rng.ts              repeatable random numbers
+    launcher.ts         aim, shoot, guide path
+    merge.ts            fused outline, merge timing
+    game.ts             rules and events
+  render/
+    renderer.ts         WebGPU or WebGL 2, resize, quality level
+    scene.ts            container, backdrop, lights
+    blobMesh.ts         outline to rounded surface
+    launcherView.ts     launcher and dotted guide
+    post.ts             glow, colour, grain
+  materials/
+    types.ts            shared material interface
+    placeholder.ts  water.ts  honey.ts  metal.ts
+  particles/particles.ts
+  input/pointer.ts
+  tuning/panel.ts       sliders, development only
+tests/                  one test file per physics and game file
+```
+
+## Shared interfaces
+
+Later tasks rely on these names. Change them here first if they need to change.
+
+```ts
+// physics/body.ts
+export interface Body {
+  id: number;
+  tier: number;             // 1 to 10
+  n: number;                // number of points
+  pos: Float32Array;        // x0, y0, x1, y1, ...
+  prev: Float32Array;       // positions at the start of the small step
+  vel: Float32Array;
+  rest: Float32Array;       // target shape around (0, 0)
+  restArea: number;
+  invMass: number;          // per point
+  damping: number;
+  touched: boolean;         // has hit the floor or another blob
+  asleep: boolean;
+}
+
+// physics/world.ts
+export interface Contact { a: Body; b: Body | null; x: number; y: number; speed: number }
+export interface World {
+  bodies: Body[];
+  contacts: Contact[];      // from the latest step
+  add(body: Body): void;
+  remove(id: number): void;
+  step(): void;             // exactly 1/60 second
+}
+
+// game/game.ts
+export type GameEvent =
+  | { type: 'shoot'; body: Body }
+  | { type: 'impact'; body: Body; x: number; y: number; speed: number }
+  | { type: 'merge'; from: number; to: number; body: Body; x: number; y: number; chain: number };
+export interface Game {
+  world: World;
+  current: number;          // tier loaded in the launcher
+  next: number;
+  angle: number;            // radians, 0 is straight down
+  aim(angle: number): void;
+  shoot(): boolean;         // false while reloading
+  update(dt: number): GameEvent[];
+  reset(seed: number): void;
+}
+```
+
+## Commands
+
+| Command | Does | Expected |
+|---|---|---|
+| `npm run dev` | Runs the game locally | Prints a local address |
+| `npm test` | Runs the automated tests | All pass |
+| `npm run typecheck` | Checks types | No errors |
+| `npm run build` | Makes the final files | Creates `dist/` |
+
+**Every task ends the same way:** tests and type check pass, boxes ticked, progress table updated, commit made. The commit message is given in each task.
+
+---
+
+## Phase 0: Setup
+
+### Task 0: Project foundation
+
+- [x] Design document written and approved
+- [x] `AGENTS.md`, `CLAUDE.md` and `agents/README.md` created
+- [x] `.gitignore` created, Git started, first commit made
+
+---
+
+## Phase 1: Grey blobs
+
+Branch: `feat/m1-phase-1-grey-blobs`
+
+### Task 1: Empty game window
+
+**Files:** `package.json`, `tsconfig.json`, `index.html`, `src/main.ts`, `src/config.ts`, `src/render/renderer.ts`, `tests/config.test.ts`
+
+- [ ] Install `three`, `lil-gui`, and for development `typescript`, `vite`, `vitest`, `@types/three`. Confirm the versions work together, then keep the lock file
+- [ ] Add the four commands above
+- [ ] Put the design's starting values in `config.ts`: container 10 wide, line at 12, 60 steps per second, 8 small steps, speed cap 60
+- [ ] Create `WebGPURenderer` with an orthographic camera that fits the container in portrait and centres it on desktop
+- [ ] Add `?gl=1` to the address to force WebGL 2, and show the active mode in a corner label during development
+- [ ] Show a short friendly message if graphics cannot start
+
+**Check:** the window opens with no console errors in both modes, and resizing never cuts off the container.
+**Commit:** `chore: set up project and renderer`
+
+### Task 2: One soft blob
+
+**Files:** `src/physics/body.ts`, `src/physics/solver.ts`, `tests/body.test.ts`, `tests/solver.test.ts`
+
+- [ ] Test first: a new blob of radius 1 has the area of its ring and its centre where it was placed
+- [ ] Test first: a blob squashed to half its height returns to a circle, within 5%, in 2 seconds
+- [ ] Test first: a blob in free fall keeps its shape and falls at the speed gravity predicts, within 1%
+- [ ] `createBody(tier, x, y, radius, density)` makes a ring of 16 to 48 points, more for bigger blobs
+- [ ] Add the three shape rules, solved as XPBD constraints:
+  - **Edge:** each neighbouring pair keeps its rest length
+  - **Area:** the polygon area returns to `restArea`, pushing points along the area gradient
+  - **Shape:** points move toward `rest`, rotated to the best-fit angle `atan2(sum of cross, sum of dot)`
+- [ ] Give each rule its own softness value in `config.ts`
+
+**Check:** all three tests pass.
+**Commit:** `feat: add soft body`
+
+### Task 3: Container and falling
+
+**Files:** `src/physics/contacts.ts`, `src/physics/world.ts`, `tests/world.test.ts`
+
+- [ ] Test first: a dropped blob ends on the floor with no point below it by more than 0.01
+- [ ] Test first: a blob shot at the wall at full speed bounces back and stays inside
+- [ ] Test first: the same start gives exactly the same result twice
+- [ ] Add the floor and side walls, with bounce and friction
+- [ ] Run 8 small steps inside each `step()`. Cap speed at 60, so a point moves at most 0.125 per small step, a quarter of the smallest radius
+
+**Check:** all three tests pass.
+**Commit:** `feat: add container and fixed time step`
+
+### Task 4: Blobs press flat against each other
+
+**Files:** `src/physics/contacts.ts`, `tests/contacts.test.ts`
+
+- [ ] Test first: two overlapping blobs separate, and total momentum is unchanged within 1%
+- [ ] Test first: two blobs squeezed together form a flat shared side (points along the contact stay within 0.05 of a straight line)
+- [ ] Test first: a small blob under a big one is not pushed through the floor
+- [ ] Use a grid to find nearby pairs
+- [ ] When a point is inside another blob, push it to the nearest edge and share the push by mass
+- [ ] Record contacts with position and speed, and set `touched`
+
+**Check:** tests pass. **This is the squeeze from your reference video.**
+**Commit:** `feat: add blob contacts`
+
+### Task 5: Calm pile
+
+**Files:** `src/physics/world.ts`, `tests/resting.test.ts`
+
+- [ ] Test first: a 30-blob pile is still within 3 seconds after the last impact
+- [ ] Test first: resting blobs keep their area within 5%
+- [ ] Test first: a sleeping blob wakes when hit or when its support is removed
+- [ ] Test first: a blob with invalid numbers or turned inside out returns to a circle at its last good position
+- [ ] Add damping and sleep
+- [ ] Measure the time of one `step()` with 30 blobs and write it here: ______ ms
+
+**Check:** tests pass. **This is the riskiest task.** If the pile still trembles after real tuning, stop and talk to the user.
+**Commit:** `feat: add resting and recovery`
+
+### Task 6: Launcher and guide
+
+**Files:** `src/game/launcher.ts`, `src/game/rng.ts`, `src/game/tiers.ts`, `src/game/game.ts`, `tests/launcher.test.ts`
+
+- [ ] Test first: the angle stays within 80 degrees to each side
+- [ ] Test first: the guide's end point matches the real first hit, within 0.125, for 20 angles including wall bounces
+- [ ] Test first: `shoot()` returns `false` until 0.4 seconds after the last shot
+- [ ] Test first: the same seed gives the same order of blobs, all from tiers 1 to 4
+- [ ] The guide uses the same gravity and time step as the real shot, stops at the first blob, and allows one wall bounce
+
+**Check:** tests pass.
+**Commit:** `feat: add launcher and guide`
+
+### Task 7: See it and play it
+
+**Files:** `src/render/scene.ts`, `src/render/blobMesh.ts`, `src/render/launcherView.ts`, `src/input/pointer.ts`, `src/main.ts`
+
+- [ ] Draw each blob as a smooth curve through its points, with a simple grey material and a shade per size
+- [ ] Draw the container, losing line, launcher and dotted guide
+- [ ] Touch: slide to aim, lift to shoot. Mouse: move to aim, click to shoot. Sliding back onto the launcher cancels
+- [ ] Smooth the motion between physics steps for fast screens
+- [ ] Pause when the tab is hidden
+
+**Check:** played in Chrome in both graphics modes, with screenshots and no console errors.
+**Commit:** `feat: draw and play grey blobs`
+
+### Task 8: Slider panel
+
+**Files:** `src/tuning/panel.ts`, `src/main.ts`
+
+- [ ] Sliders for softness, bounce, friction, damping, gravity, shot power and impact strength
+- [ ] Buttons for reset, fill with 30 blobs, slow motion, and copy settings
+- [ ] Load it only in development, so players never download it
+- [ ] Tune until it feels good, then save the values in `config.ts`
+
+**Check:** sliders change the feel live, and `npm run build` output does not contain lil-gui.
+**Commit:** `feat: add tuning panel`
+
+### Gate A: is the squish fun?
+
+- [ ] You play for 10 minutes and still want another shot
+- [ ] No visible trembling
+- [ ] Shots feel fair, not random
+- [ ] **Your decision:** ______
+
+---
+
+## Phase 2: Merging
+
+Branch: `feat/m1-phase-2-merging`
+
+### Task 9: Find matching blobs
+
+**Files:** `src/game/merge.ts`, `src/game/game.ts`, `tests/merge.test.ts`
+
+- [ ] Test first: two touching blobs of the same tier merge, and different tiers never do
+- [ ] Test first: when three matching blobs touch at once, exactly one pair merges and the third stays
+- [ ] Test first: two tier-10 blobs both disappear
+- [ ] Test first: a merge caused by an earlier merge increases `chain`
+
+**Check:** tests pass.
+**Commit:** `feat: add merge rules`
+
+### Task 10: The melt
+
+**Files:** `src/game/merge.ts`, `tests/fuse.test.ts`
+
+- [ ] Test first: the fused outline never crosses itself, for parents in 50 random squashed shapes
+- [ ] Test first: total momentum before and after is equal, within 1%
+- [ ] Test first: after 0.35 seconds the area is within 5% of the new tier's size
+- [ ] Test first: a merge inside a tight pile never throws a neighbour faster than 5 units per second
+- [ ] Build one outline around both parents by casting rays from the contact point, with a smooth neck between them
+- [ ] Swap both parents for one body, then ease its shape to a circle and its area to the target
+
+**Check:** tests pass, and the neck looks gooey in slow motion. If not, use the fallback from design section 5.3.
+**Commit:** `feat: add melting merge`
+
+### Task 11: Reach and all ten sizes
+
+**Files:** `src/game/merge.ts`, `src/game/tiers.ts`, `src/tuning/panel.ts`
+
+- [ ] Matching blobs that nearly touch lean slightly toward each other
+- [ ] Give all ten tiers their own plain colour
+- [ ] Add sliders for melt time, neck size and reach, and a button that adds any tier
+
+**Check:** all ten sizes seen in the browser, and you can shoot during a merge.
+**Commit:** `feat: add reach and all tiers`
+
+### Task 12: Stress test
+
+**Files:** `tests/stress.test.ts`
+
+- [ ] Play 2,000 seeded shots without a screen, as many short games split across parallel test files so it stays quick
+- [ ] No blob leaves the container and no number becomes invalid
+- [ ] Save the seed of any failure as its own permanent test
+
+**Check:** the test passes.
+**Commit:** `test: add stress test`
+
+### Gate B: is the merge satisfying?
+
+- [ ] It looks like melting, not swapping one picture for another
+- [ ] Chains are exciting and never explode the pile
+- [ ] **Your decision:** ______
+
+---
+
+## Phase 3: Phone
+
+Branch: `feat/m1-phase-3-phone`
+
+### Task 13: Real phone test
+
+**Files:** `src/render/renderer.ts`, `src/tuning/panel.ts`
+
+- [ ] Limit the pixel ratio to 2 and add the Light and Standard quality levels
+- [ ] Lower the quality automatically when frames stay slow
+- [ ] Add a small speed display for testing
+- [ ] Open the game on your phone over Wi-Fi with `npm run dev -- --host`
+- [ ] Record results here: phone ______, browser ______, average frames per second with 30 blobs ______
+
+**Good to know:** browsers allow WebGPU only on secure (`https`) pages, so the Wi-Fi test uses WebGL 2. That is the harder case, so it is the right one to test first. WebGPU on the phone is tested in Task 23.
+
+**Check:** at least 50 frames per second with 30 grey blobs, and touch aiming feels immediate.
+**Commit:** `feat: add quality levels`
+
+### Gate C: fast enough for shaders?
+
+- [ ] There is clear spare time per frame for materials. If not, reduce points per blob first
+- [ ] **Our decision:** ______
+
+---
+
+## Phase 4: Materials
+
+Branch: `feat/m1-phase-4-materials`
+
+### Task 14: Rounded surface and material interface
+
+**Files:** `src/materials/types.ts`, `src/materials/placeholder.ts`, `src/render/blobMesh.ts`
+
+- [ ] Add inner rings to the blob mesh that rise toward the centre, so light sees a rounded surface
+- [ ] Give the shader thickness, distance to the edge, pressure and recent impact
+- [ ] Define one interface for every material: surface, movement (density, damping, softness) and particles
+- [ ] Move the plain colours to this interface
+
+**Check:** blobs look round and stay smooth when badly squashed, in both graphics modes.
+**Commit:** `feat: add blob surface and material interface`
+
+### Task 15: Stage and lighting
+
+**Files:** `src/render/scene.ts`
+
+- [ ] Dark, calm backdrop with soft light shapes, drawn to its own texture for water and honey to bend
+- [ ] A designed light environment for the metal to reflect
+- [ ] Shared lights and a shared bright rim
+- [ ] A container that looks designed, not like a box outline
+
+**Check:** the empty stage already looks good in a screenshot, and you approve it.
+**Commit:** `feat: add stage and lighting`
+
+### Task 16: Water
+
+**Files:** `src/materials/water.ts`
+
+- [ ] Bends the backdrop, sharp highlights, quick ripples after impact
+- [ ] Light pattern on the floor below it
+
+**Check:** easy to see on a small screen, works in both modes, speed measured. **You approve the still, the motion and the play.**
+**Commit:** `feat: add water`
+
+### Task 17: Honey
+
+**Files:** `src/materials/honey.ts`
+
+- [ ] Amber, darker where thick, warm inner glow, slow highlights
+- [ ] Heavy, strongly damped movement
+
+**Check:** same as water, and impossible to confuse with it. **You approve it.**
+**Commit:** `feat: add honey`
+
+### Task 18: Liquid metal
+
+**Files:** `src/materials/metal.ts`
+
+- [ ] Mirror-like reflections that slide as it wobbles
+- [ ] Dense, tight, fast wobble
+
+**Check:** same as water, and all three look like one family side by side. **You approve it.**
+**Commit:** `feat: add liquid metal`
+
+### Task 19: The transformation
+
+**Files:** `src/materials/types.ts`, `src/render/blobMesh.ts`
+
+- [ ] During a merge, the new material spreads outward from the contact point with a glowing, uneven edge
+- [ ] It finishes with the 0.35-second melt
+
+**Check:** water to honey and honey to metal both look like a change of substance. **You approve it.**
+**Commit:** `feat: add material transformation`
+
+---
+
+## Phase 5: Polish
+
+Branch: `feat/m1-phase-5-polish`
+
+### Task 20: Particles
+
+**Files:** `src/particles/particles.ts`
+
+- [ ] Droplets, thick drops and beads, driven by `impact` and `merge` events
+- [ ] Stronger hits throw more, with a fixed maximum and no new memory used while playing
+
+**Check:** phone speed still meets the target, and small merges stay quiet.
+**Commit:** `feat: add particles`
+
+### Task 21: Everything reacts
+
+**Files:** `src/render/launcherView.ts`, `src/render/scene.ts`, `src/main.ts`
+
+- [ ] The loaded blob stretches toward the aim, snaps back when fired, and the next one wobbles in
+- [ ] Merges send a soft ripple through the pile
+- [ ] Gentle camera movement for large merges only, and short slow motion for the largest
+- [ ] Reduced movement for players whose device asks for it
+
+**Check:** shooting stays immediate, and nothing delays the player.
+**Commit:** `feat: add motion feedback`
+
+### Task 22: Final image
+
+**Files:** `src/render/post.ts`
+
+- [ ] High dynamic range, film-like colour, controlled glow, fine grain
+- [ ] Glow is reduced on the Light level
+
+**Check:** before and after screenshots, highlights keep their detail, and the phone target still holds. **You approve it.**
+**Commit:** `feat: add final image`
+
+### Task 23: Final checks
+
+- [ ] Resting, volume, stability and aiming tests pass
+- [ ] First download is under 1 MB compressed. Measured: ______
+- [ ] 60 frames per second with 30 blobs on the RTX 3070: ______ and on the Intel chip: ______
+- [ ] At least 50 frames per second on your phone with materials: ______
+- [ ] Correct on WebGPU and WebGL 2
+- [ ] With your permission, put it on a private or unlisted `https` link
+- [ ] Opens and plays from inside the X app, and with WebGPU on your phone if it is supported
+
+**Commit:** `chore: finish M1 checks`
+
+### Gate D: is M1 finished?
+
+- [ ] You watch 5 to 10 silent seconds and want to watch again
+- [ ] You would proudly show it to someone
+- [ ] **Your decision:** ______
+
+After Gate D we write the plan for M2: the other seven materials, score, losing, preview and sound.
+
+---
+
+## What I need from you, and when
+
+| When | What |
+|---|---|
+| Gates A, B and D | You play it and tell me honestly how it feels |
+| Task 13 | Your phone model, and a few minutes with it |
+| Tasks 15 to 19 and 22 | Approve or reject each look |
+| Task 23 | A hosting account, and permission to publish a test link |
