@@ -17,9 +17,9 @@
 | Phase | Result you can see | Tasks | Status |
 |---|---|---|---|
 | 0. Setup | Project folder, agent files, Git | 0 | Done |
-| 1. Grey blobs | You can aim, shoot and squash grey blobs | 1 to 8 | Built and tested, waiting for Gate A |
+| 1. Grey blobs | You can aim, shoot and squash grey blobs | 1 to 8 | Done, Gate A passed |
 | **Gate A** | **You decide: is the squish fun?** | | |
-| 2. Merging | Blobs melt together, in all ten sizes | 9 to 12 | Not started |
+| 2. Merging | Blobs melt together, in all ten sizes | 9 to 12 | In progress |
 | **Gate B** | **You decide: is the merge satisfying?** | | |
 | 3. Phone | It runs well on your phone | 13 | Not started |
 | **Gate C** | **We decide: is it fast enough for shaders?** | | |
@@ -258,12 +258,9 @@ Branch: `feat/m1-phase-1-grey-blobs`
 - [x] Wall bounce works again and is matched to the bounce the user chose
 - [x] Blobs stuck deep inside each other slide apart (needed for merging)
 
-**Round 2:** waiting for the user
+**Round 2:** passed. New values: springiness 3.6, skin 16.5, smoothness 13, impact 2.2
 
-- [ ] You play for 10 minutes and still want another shot
-- [ ] No visible trembling
-- [ ] Shots feel fair, not random
-- [ ] **Your decision:** ______
+- [x] **Your decision:** passed. "I like this setting and shape look great"
 
 ---
 

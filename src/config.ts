@@ -9,11 +9,11 @@ export const config = {
   gravity: 24,
 
   // Softness: how fast a blob springs back, in wobbles per second for radius 1
-  shapeHz: 6,
-  edgeHz: 15.5,
+  shapeHz: 3.6,
+  edgeHz: 16.5,
   areaStiffness: 0.9,
   /** Small wrinkles spring flat and fade quickly. The big squash is barely touched. */
-  wrinkleHz: 60,
+  wrinkleHz: 13,
   wrinkleFade: 500,
   wobbleDamping: 5.7,
 
@@ -38,6 +38,6 @@ export const config = {
   maxAngle: (80 * Math.PI) / 180,
   shotSpeed: 24.5,
   /** How heavy a blob is while flying in, compared with its normal weight. */
-  impactStrength: 1.4,
+  impactStrength: 2.2,
   reloadTime: 0.4,
 };
