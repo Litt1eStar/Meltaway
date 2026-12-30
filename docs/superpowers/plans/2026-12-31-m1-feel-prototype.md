@@ -386,8 +386,10 @@ Branch: `feat/m1-phase-4-materials`
 
 - [x] Bends the backdrop, sharp highlights, quick ripples after impact
 - [x] Light pattern behind and below it
-- [ ] Phone speed with materials (run `?speedtest` again)
-- [ ] **Your decision on the stage and water:** ______
+- [x] **Your decision on the stage and water:** water approved ("Water is ok")
+- [x] First phone speed with materials, iPhone XR: 55 fps (30 blobs, Standard), 60 (Light), **48 (real play), below the target of 50**
+- [x] Make drawing about 4 times faster: materials convert their own colours, so the extra full-screen pass is gone, and the backdrop is stored as an image. Heavy test on the laptop's Intel chip: 33 ms to 8 ms
+- [ ] Phone speed after this fix: ______
 
 **Check:** easy to see on a small screen, works in both modes, speed measured. **You approve the still, the motion and the play.**
 **Commit:** `feat: add water`
@@ -454,7 +456,7 @@ Branch: `feat/m1-phase-5-polish`
 
 **Files:** `src/render/post.ts`
 
-- [ ] High dynamic range, film-like colour, controlled glow, fine grain
+- [ ] High dynamic range, film-like colour, controlled glow, fine grain. (The first two are already in each material. A full-screen glow pass is expensive on phones, so make glow inside materials there)
 - [ ] Glow is reduced on the Light level
 
 **Check:** before and after screenshots, highlights keep their detail, and the phone target still holds. **You approve it.**

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, exp, float, fract, length, max, mix, positionLocal, positionWorld, pow, screenCoordinate, sin, smoothstep, sqrt, time, userData, varying, vec2, vec3 } from 'three/tsl';
+import { attribute, exp, float, fract, length, max, mix, positionLocal, positionWorld, pow, renderOutput, screenCoordinate, sin, smoothstep, sqrt, time, userData, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { placeholder } from './placeholder';
 import type { Material, Node, Surface } from './types';
 import { water } from './water';
@@ -34,13 +34,16 @@ function surface(): Surface {
   };
 }
 
-/** Hides colour steps in dark areas. */
-export const dither = (c: Node): Node =>
-  c.add(fract(sin(screenCoordinate.x.mul(12.9898).add(screenCoordinate.y.mul(78.233))).mul(43758.5453)).sub(0.5).mul(0.0022));
+/**
+ * Turns light into the final screen colour, with a film-like limit on bright areas and a little noise that hides colour steps.
+ * Every material must end with this. Three.js can do it for the whole screen, but its extra pass took most of the frame on weak devices.
+ */
+export const toScreen = (light: Node): Node =>
+  renderOutput(vec4(light, 1), THREE.NeutralToneMapping, THREE.SRGBColorSpace).rgb.add(fract(sin(screenCoordinate.x.mul(12.9898).add(screenCoordinate.y.mul(78.233))).mul(43758.5453)).sub(0.5).mul(0.004));
 
 function build(color: Node): THREE.MeshBasicNodeMaterial {
   const material = new THREE.MeshBasicNodeMaterial();
-  material.colorNode = dither(color);
+  material.colorNode = toScreen(color);
   return material;
 }
 
@@ -84,7 +87,7 @@ const waterShadow = (() => {
   material.positionNode = positionLocal.add(vec3(lean.mul(r.mul(0.16).add(0.1)).add(vec2(0.24, -0.36).mul(r.add(0.3))), 0));
   const web = sin(positionWorld.x.mul(9).add(time.mul(0.9))).add(sin(positionWorld.y.mul(8).add(positionWorld.x.mul(5)).sub(time.mul(0.7)))).mul(0.5);
   const light = smoothstep(0.95, 0.35, d);
-  material.colorNode = vec3(0.07, 0.3, 0.4).mul(light).mul(pow(float(1).sub(web.abs()), 3).mul(0.9).add(0.45));
+  material.colorNode = toScreen(vec3(0.07, 0.3, 0.4).mul(light).mul(pow(float(1).sub(web.abs()), 3).mul(0.9).add(0.45)));
   material.opacityNode = smoothstep(1, 0.55, d).mul(0.6);
   return material;
 })();

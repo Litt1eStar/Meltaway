@@ -25,7 +25,7 @@ async function start(): Promise<void> {
   let guardQuality = createQualityGuard(stage);
 
   let playback = { speed: 1 };
-  let report = (_work: number, _gap: number): void => {};
+  let report = (_work: number, _gap: number, _draw: number): void => {};
   if (import.meta.env.DEV) {
     const panel = await import('./tuning/panel');
     playback = panel.playback;
@@ -54,7 +54,7 @@ async function start(): Promise<void> {
     launcher.update(game, pointer.aiming || params.has('speedtest'), dt);
     const work = performance.now() - now;
     stage.renderer.render(stage.scene, stage.camera);
-    report(work, gap);
+    report(work, gap, performance.now() - now - work);
     guardQuality(gap);
   });
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, exp, float, fract, length, max, min, mix, positionWorld, smoothstep, vec2, vec3 } from 'three/tsl';
 import { config } from '../config';
-import { dither } from '../materials';
+import { toScreen } from '../materials';
 import { backdrop } from '../materials/light';
 import type { Node } from '../materials/types';
 
@@ -46,7 +46,7 @@ export function createSet(): THREE.Mesh {
   c = c.add(vec3(0.9, 0.6, 0.5).mul(line).mul(0.3));
 
   const material = new THREE.MeshBasicNodeMaterial();
-  material.colorNode = dither(c);
+  material.colorNode = toScreen(c);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(120, 80), material);
   mesh.position.set(0, 7, -10);
   return mesh;

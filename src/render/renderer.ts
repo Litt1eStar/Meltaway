@@ -34,12 +34,13 @@ export function createQualityGuard(stage: Stage): (gap: number) => void {
 
 export async function createStage(forceWebGL: boolean): Promise<Stage> {
   const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL });
+  // Materials produce final screen colours themselves (see toScreen), so nothing may be converted again.
+  // Set before init, because init decides from this whether the screen itself needs edge smoothing.
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   await renderer.init();
-  renderer.toneMapping = THREE.NeutralToneMapping;
   document.body.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x12141a);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   camera.position.z = 50;
 

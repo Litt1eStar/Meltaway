@@ -12,17 +12,17 @@ const PARTS: Part[] = [
 ];
 
 /** Plays by itself for about half a minute and reports the speed. Returns a function to call every frame. */
-export function startSpeedTest(game: Game, stage: Stage): (work: number, gap: number) => void {
+export function startSpeedTest(game: Game, stage: Stage): (work: number, gap: number, draw: number) => void {
   const box = document.createElement('pre');
   box.style.cssText = 'position:fixed;left:0;right:0;top:env(safe-area-inset-top);margin:0;padding:12px;background:#000a;color:#fff;font:15px/1.5 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none';
   document.body.appendChild(box);
 
   const lines: string[] = [];
-  let index = -1, time = 0, gaps: number[] = [], works: number[] = [], shots = 0, hidden = false;
+  let index = -1, time = 0, gaps: number[] = [], works: number[] = [], draws: number[] = [], shots = 0, hidden = false;
 
   const begin = (): void => {
     const part = PARTS[++index];
-    time = 0; gaps = []; works = []; shots = 0;
+    time = 0; gaps = []; works = []; draws = []; shots = 0;
     if (!part) return finish();
     config.merging = part.merging;
     stage.setQuality(part.quality);
@@ -41,7 +41,7 @@ export function startSpeedTest(game: Game, stage: Stage): (work: number, gap: nu
   };
 
   begin();
-  return (work, gap) => {
+  return (work, gap, draw) => {
     const part = PARTS[index];
     if (!part) return;
     if (gap > 500 && (index > 0 || time > 1.5)) hidden = true; // the screen was locked or the tab was hidden
@@ -50,12 +50,12 @@ export function startSpeedTest(game: Game, stage: Stage): (work: number, gap: nu
     // Swing the aim all the time, so the guide is redrawn every frame too.
     game.aim(Math.sin(time * 1.7) * 0.9);
     if (part.merging && time > shots * 0.5) { game.shoot(); shots++; }
-    if (time > 1.5) { gaps.push(gap); works.push(work); } // skip the start-up
+    if (time > 1.5) { gaps.push(gap); works.push(work); draws.push(draw); } // skip the start-up
     box.textContent = `Speed test ${index + 1} of ${PARTS.length}: ${part.name}\nPlease wait and do not touch.`;
     if (time < part.seconds) return;
     const mean = (list: number[]): number => list.reduce((a, b) => a + b, 0) / list.length;
     const slow = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length * 0.95)];
-    lines.push(`${part.name}: ${(1000 / mean(gaps)).toFixed(0)} fps, slow frames ${slow.toFixed(0)} ms, game work ${mean(works).toFixed(1)} ms`);
+    lines.push(`${part.name}: ${(1000 / mean(gaps)).toFixed(0)} fps, slow frames ${slow.toFixed(0)} ms, game work ${mean(works).toFixed(1)} ms, draw calls ${mean(draws).toFixed(1)} ms`);
     begin();
   };
 }

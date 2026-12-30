@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { vec3 } from 'three/tsl';
 import { config } from '../config';
 import type { Game } from '../game/game';
 import { guidePath } from '../game/launcher';
@@ -19,7 +20,8 @@ export class LauncherView {
   private seen = '';
 
   constructor() {
-    const material = new THREE.MeshBasicNodeMaterial({ color: 0xcfd8ee, transparent: true, opacity: 0.55 });
+    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, opacity: 0.55 });
+    material.colorNode = vec3(0.81, 0.85, 0.93); // already a screen colour
     const circle = new THREE.CircleGeometry(0.06, 12);
     for (let i = 0; i < DOTS; i++) {
       const dot = new THREE.Mesh(circle, material);
