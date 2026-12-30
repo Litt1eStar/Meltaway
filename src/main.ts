@@ -1,0 +1,53 @@
+import { createGame } from './game/game';
+import { listenToPointer } from './input/pointer';
+import { BlobLayer } from './render/blobMesh';
+import { LauncherView } from './render/launcherView';
+import { createStage } from './render/renderer';
+import { createContainer } from './render/scene';
+
+async function start(): Promise<void> {
+  const params = new URLSearchParams(location.search);
+  const stage = await createStage(params.has('gl'));
+  const game = createGame(Number(params.get('seed')) || Date.now());
+
+  const blobs = new BlobLayer();
+  const launcher = new LauncherView();
+  stage.scene.add(createContainer(), blobs.group, launcher.group);
+
+  const pointer = listenToPointer(stage.renderer.domElement, {
+    toWorld: stage.toWorld,
+    aim: game.aim,
+    shoot: () => { game.shoot(); },
+  });
+
+  let playback = { speed: 1 };
+  let report = (_work: number, _gap: number): void => {};
+  if (import.meta.env.DEV) {
+    const panel = await import('./tuning/panel');
+    playback = panel.playback;
+    panel.openPanel(game);
+    report = panel.showSpeed(stage.mode);
+    Object.assign(window, { game, launcher, pointer, stage });
+  }
+
+  let before = performance.now();
+  stage.renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const gap = now - before;
+    before = now;
+    // A hidden tab stops the loop, so the first frame back must not jump ahead.
+    game.update(Math.min(gap / 1000, 0.05) * playback.speed);
+    blobs.update(game.world.bodies, game.blend);
+    launcher.update(game, pointer.aiming);
+    const work = performance.now() - now;
+    stage.renderer.render(stage.scene, stage.camera);
+    report(work, gap);
+  });
+}
+
+start().catch((error: unknown) => {
+  console.error(error);
+  const message = document.getElementById('message')!;
+  message.textContent = 'Sorry, this device could not start the graphics. Please try an up-to-date browser.';
+  message.hidden = false;
+});
