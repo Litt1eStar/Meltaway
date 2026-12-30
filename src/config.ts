@@ -51,6 +51,13 @@ export const config = {
   /** A merge this many seconds after the last one counts as a chain. */
   chainTime: 1.2,
 
+  // Powers
+  /** New metal pulls the nearest metal within this distance, at this speed. */
+  pullReach: 4.5,
+  pullSpeed: 9,
+  /** Extra distance at which ink and lava still reach small blobs. */
+  eatReach: 0.35,
+
   // Losing: seconds a landed blob may stay above the line
   warnAfter: 1,
   loseAfter: 3,

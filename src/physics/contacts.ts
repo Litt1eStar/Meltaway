@@ -28,8 +28,11 @@ export function outlineBox(b: Body, out: Float32Array): void {
 export const boxesTouch = (a: Float32Array, b: Float32Array): boolean =>
   a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-/** The latest overlap found by `pushApart`. */
-export const hit = { x: 0, y: 0, speed: 0, depth: 0 };
+/**
+ * The latest overlap found by `pushApart`. (nx, ny) is the way the first blob is pushed.
+ * `slide` is its speed along the surface, to the left when seen along (nx, ny).
+ */
+export const hit = { x: 0, y: 0, speed: 0, depth: 0, nx: 0, ny: 0, slide: 0 };
 
 const TURN = Math.PI * 2;
 
@@ -96,8 +99,9 @@ function pushPoints(a: Body, b: Body, boxB: Float32Array, h: number, solve: bool
     const speed = -(rx * nx + ry * ny) / h;
     // Report the speed the blobs had before touching. Steady squeezing in a pile is not an impact.
     const u = a.vel, v = b.vel;
-    const impact = -((u[k] - s * v[j0] - t * v[j1]) * nx + (u[k + 1] - s * v[j0 + 1] - t * v[j1 + 1]) * ny);
-    if (!found || impact > hit.speed) { hit.x = x; hit.y = y; hit.speed = impact; }
+    const ux = u[k] - s * v[j0] - t * v[j1], uy = u[k + 1] - s * v[j0 + 1] - t * v[j1 + 1];
+    const impact = -(ux * nx + uy * ny);
+    if (!found || impact > hit.speed) { hit.x = x; hit.y = y; hit.speed = impact; hit.nx = nx; hit.ny = ny; hit.slide = uy * nx - ux * ny; }
     if (!found || best > hit.depth ** 2) hit.depth = Math.sqrt(best);
     found = true;
     if (!solve) return true;
@@ -132,9 +136,11 @@ function pushPoints(a: Body, b: Body, boxB: Float32Array, h: number, solve: bool
 /** Separate two blobs. The strongest hit is left in `hit`. */
 export function pushApart(a: Body, b: Body, boxA: Float32Array, boxB: Float32Array, h: number): boolean {
   const first = pushPoints(a, b, boxB, h, true);
-  const { x, y, speed, depth } = hit;
+  const { x, y, speed, depth, nx, ny, slide } = hit;
   const second = pushPoints(b, a, boxA, h, true);
-  if (first && (!second || speed > hit.speed)) { hit.x = x; hit.y = y; hit.speed = speed; }
+  if (first && (!second || speed > hit.speed)) { hit.x = x; hit.y = y; hit.speed = speed; hit.nx = nx; hit.ny = ny; hit.slide = slide; }
+  // Seen from the other blob, the direction turns around. The sideways speed turns twice, so it stays.
+  else if (second) { hit.nx = -hit.nx; hit.ny = -hit.ny; }
   if (first && (!second || depth > hit.depth)) hit.depth = depth;
   return first || second;
 }
@@ -153,7 +159,7 @@ export function keepInside(b: Body): { floor: boolean; wall: number } {
     if (over > 0) {
       wall = Math.sign(pos[k]);
       const speed = b.vel[k] * Math.sign(pos[k]);
-      if (speed > hit.speed) { hit.speed = speed; hit.x = Math.sign(pos[k]) * limit; hit.y = pos[k + 1]; }
+      if (speed > hit.speed) { hit.speed = speed; hit.x = wall * limit; hit.y = pos[k + 1]; hit.nx = -wall; hit.ny = 0; hit.slide = -wall * b.vel[k + 1]; }
       pos[k] = Math.sign(pos[k]) * limit;
       const slide = pos[k + 1] - prev[k + 1];
       pos[k + 1] -= Math.max(-config.friction * over, Math.min(config.friction * over, slide));
@@ -162,7 +168,7 @@ export function keepInside(b: Body): { floor: boolean; wall: number } {
     if (under > 0) {
       floor = true;
       const speed = -b.vel[k + 1];
-      if (speed > hit.speed) { hit.speed = speed; hit.x = pos[k]; hit.y = 0; }
+      if (speed > hit.speed) { hit.speed = speed; hit.x = pos[k]; hit.y = 0; hit.nx = 0; hit.ny = 1; hit.slide = -b.vel[k]; }
       pos[k + 1] = 0;
       const slide = pos[k] - prev[k];
       pos[k] -= Math.max(-config.friction * under, Math.min(config.friction * under, slide));

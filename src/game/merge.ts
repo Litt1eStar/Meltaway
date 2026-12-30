@@ -76,6 +76,22 @@ export function fuse(a: Body, b: Body): Body {
   return child;
 }
 
+/** The same blob, one tier higher. It starts with the old outline and `Melt` lets it grow. */
+export function grow(b: Body): Body {
+  const tier = b.tier + 1, c = centroid(b), v = speedOf(b), child = createBody(tier, c.x, c.y, TIER_RADIUS[tier]);
+  for (let i = 0; i < child.n; i++) {
+    const angle = (i / child.n) * Math.PI * 2, dx = Math.cos(angle), dy = Math.sin(angle), reach = reachOut(b, c.x, c.y, dx, dy) || b.radius;
+    child.pos[2 * i] = Math.max(-config.halfWidth, Math.min(config.halfWidth, c.x + dx * reach));
+    child.pos[2 * i + 1] = Math.max(0, c.y + dy * reach);
+    child.vel[2 * i] = v.x;
+    child.vel[2 * i + 1] = v.y;
+  }
+  child.prev.set(child.pos);
+  child.last.set(child.pos);
+  child.touched = true;
+  return child;
+}
+
 /** Big merges take longer, so they feel heavy and do not shove the pile. */
 export const meltSeconds = (radius: number): number => config.meltTime * Math.sqrt(radius);
 

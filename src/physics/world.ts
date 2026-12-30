@@ -10,6 +10,10 @@ export interface Contact {
   x: number;
   y: number;
   speed: number;
+  /** The way `a` is pushed, and its speed along the surface. See `hit`. */
+  nx: number;
+  ny: number;
+  slide: number;
 }
 
 export interface World {
@@ -40,11 +44,12 @@ export function createWorld(options: WorldOptions = {}): World {
     const key = b ? Math.min(a.id, b.id) * 1e6 + Math.max(a.id, b.id) : a.id * 1e6;
     const old = found.get(key);
     if (!old) {
-      const c = { a, b, x: hit.x, y: hit.y, speed: hit.speed };
+      const c = { a, b, x: hit.x, y: hit.y, speed: hit.speed, nx: hit.nx, ny: hit.ny, slide: hit.slide };
       found.set(key, c);
       contacts.push(c);
     } else if (hit.speed > old.speed) {
-      old.x = hit.x; old.y = hit.y; old.speed = hit.speed;
+      const turn = a === old.a ? 1 : -1;
+      old.x = hit.x; old.y = hit.y; old.speed = hit.speed; old.nx = turn * hit.nx; old.ny = turn * hit.ny; old.slide = hit.slide;
     }
   };
 

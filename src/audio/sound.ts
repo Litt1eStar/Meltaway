@@ -157,7 +157,7 @@ export class Sound {
         this.lastMerge = t;
         playMerge(ctx, input, baked, t, e.to, Math.min(this.streak, 10));
       } else if (e.type === 'over') voices.over(ctx, input, t + 0.1);
-      else if (e.speed > 4 && t - this.lastImpact > 0.045) {
+      else if (e.type === 'impact' && e.speed > 4 && t - this.lastImpact > 0.045) {
         this.lastImpact = t;
         const hard = Math.min(1, (e.speed - 4) / 20);
         play(ctx, input, t, any(baked.slap[sizeOf(e.body.tier)]), 0.08 + 0.42 * hard, 0.93 + Math.random() * 0.14);
