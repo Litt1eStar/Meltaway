@@ -17,9 +17,9 @@
 | Phase | Result you can see | Tasks | Status |
 |---|---|---|---|
 | 0. Setup | Project folder, agent files, Git | 0 | Done |
-| 1. Grey blobs | You can aim, shoot and squash grey blobs | 1 to 8 | Not started |
+| 1. Grey blobs | You can aim, shoot and squash grey blobs | 1 to 8 | Done, Gate A passed |
 | **Gate A** | **You decide: is the squish fun?** | | |
-| 2. Merging | Blobs melt together, in all ten sizes | 9 to 12 | Not started |
+| 2. Merging | Blobs melt together, in all ten sizes | 9 to 12 | In progress |
 | **Gate B** | **You decide: is the merge satisfying?** | | |
 | 3. Phone | It runs well on your phone | 13 | Not started |
 | **Gate C** | **We decide: is it fast enough for shaders?** | | |
@@ -83,7 +83,6 @@ export interface Body {
   invMass: number;          // per point
   damping: number;
   touched: boolean;         // has hit the floor or another blob
-  asleep: boolean;
 }
 
 // physics/world.ts
@@ -91,6 +90,7 @@ export interface Contact { a: Body; b: Body | null; x: number; y: number; speed:
 export interface World {
   bodies: Body[];
   contacts: Contact[];      // from the latest step
+  asleep: boolean;          // the whole pile is calm
   add(body: Body): void;
   remove(id: number): void;
   step(): void;             // exactly 1/60 second
@@ -144,12 +144,12 @@ Branch: `feat/m1-phase-1-grey-blobs`
 
 **Files:** `package.json`, `tsconfig.json`, `index.html`, `src/main.ts`, `src/config.ts`, `src/render/renderer.ts`, `tests/config.test.ts`
 
-- [ ] Install `three`, `lil-gui`, and for development `typescript`, `vite`, `vitest`, `@types/three`. Confirm the versions work together, then keep the lock file
-- [ ] Add the four commands above
-- [ ] Put the design's starting values in `config.ts`: container 10 wide, line at 12, 60 steps per second, 8 small steps, speed cap 60
-- [ ] Create `WebGPURenderer` with an orthographic camera that fits the container in portrait and centres it on desktop
-- [ ] Add `?gl=1` to the address to force WebGL 2, and show the active mode in a corner label during development
-- [ ] Show a short friendly message if graphics cannot start
+- [x] Install `three`, `lil-gui`, and for development `typescript`, `vite`, `vitest`, `@types/three`. Confirm the versions work together, then keep the lock file
+- [x] Add the four commands above
+- [x] Put the design's starting values in `config.ts`: container 10 wide, line at 12, 60 steps per second, 8 small steps, speed cap 60
+- [x] Create `WebGPURenderer` with an orthographic camera that fits the container in portrait and centres it on desktop
+- [x] Add `?gl=1` to the address to force WebGL 2, and show the active mode in a corner label during development
+- [x] Show a short friendly message if graphics cannot start
 
 **Check:** the window opens with no console errors in both modes, and resizing never cuts off the container.
 **Commit:** `chore: set up project and renderer`
@@ -158,15 +158,15 @@ Branch: `feat/m1-phase-1-grey-blobs`
 
 **Files:** `src/physics/body.ts`, `src/physics/solver.ts`, `tests/body.test.ts`, `tests/solver.test.ts`
 
-- [ ] Test first: a new blob of radius 1 has the area of its ring and its centre where it was placed
-- [ ] Test first: a blob squashed to half its height returns to a circle, within 5%, in 2 seconds
-- [ ] Test first: a blob in free fall keeps its shape and falls at the speed gravity predicts, within 1%
-- [ ] `createBody(tier, x, y, radius, density)` makes a ring of 16 to 48 points, more for bigger blobs
-- [ ] Add the three shape rules, solved as XPBD constraints:
+- [x] Test first: a new blob of radius 1 has the area of its ring and its centre where it was placed
+- [x] Test first: a blob squashed to half its height returns to a circle, within 5%, in 2 seconds
+- [x] Test first: a blob in free fall keeps its shape and falls at the speed gravity predicts, within 1%
+- [x] `createBody(tier, x, y, radius, density)` makes a ring of 16 to 48 points, more for bigger blobs
+- [x] Add the three shape rules, solved as XPBD constraints:
   - **Edge:** each neighbouring pair keeps its rest length
   - **Area:** the polygon area returns to `restArea`, pushing points along the area gradient
   - **Shape:** points move toward `rest`, rotated to the best-fit angle `atan2(sum of cross, sum of dot)`
-- [ ] Give each rule its own softness value in `config.ts`
+- [x] Give each rule its own softness value in `config.ts`
 
 **Check:** all three tests pass.
 **Commit:** `feat: add soft body`
@@ -175,11 +175,11 @@ Branch: `feat/m1-phase-1-grey-blobs`
 
 **Files:** `src/physics/contacts.ts`, `src/physics/world.ts`, `tests/world.test.ts`
 
-- [ ] Test first: a dropped blob ends on the floor with no point below it by more than 0.01
-- [ ] Test first: a blob shot at the wall at full speed bounces back and stays inside
-- [ ] Test first: the same start gives exactly the same result twice
-- [ ] Add the floor and side walls, with bounce and friction
-- [ ] Run 8 small steps inside each `step()`. Cap speed at 60, so a point moves at most 0.125 per small step, a quarter of the smallest radius
+- [x] Test first: a dropped blob ends on the floor with no point below it by more than 0.01
+- [x] Test first: a blob shot at the wall at full speed bounces back and stays inside
+- [x] Test first: the same start gives exactly the same result twice
+- [x] Add the floor and side walls, with bounce and friction
+- [x] Run 8 small steps inside each `step()`. Cap speed at 60, so a point moves at most 0.125 per small step, a quarter of the smallest radius
 
 **Check:** all three tests pass.
 **Commit:** `feat: add container and fixed time step`
@@ -188,12 +188,12 @@ Branch: `feat/m1-phase-1-grey-blobs`
 
 **Files:** `src/physics/contacts.ts`, `tests/contacts.test.ts`
 
-- [ ] Test first: two overlapping blobs separate, and total momentum is unchanged within 1%
-- [ ] Test first: two blobs squeezed together form a flat shared side (points along the contact stay within 0.05 of a straight line)
-- [ ] Test first: a small blob under a big one is not pushed through the floor
-- [ ] Use a grid to find nearby pairs
-- [ ] When a point is inside another blob, push it to the nearest edge and share the push by mass
-- [ ] Record contacts with position and speed, and set `touched`
+- [x] Test first: two overlapping blobs separate, and total momentum is unchanged within 1%
+- [x] Test first: two blobs squeezed together form a flat shared side (points along the contact stay within 0.05 of a straight line)
+- [x] Test first: a small blob under a big one is not pushed through the floor
+- [x] Find nearby pairs by comparing outline boxes (simpler than the planned grid, and fast enough for 40 blobs)
+- [x] When a point is inside another blob, push it to the nearest edge and share the push by mass
+- [x] Record contacts with position and speed, and set `touched`
 
 **Check:** tests pass. **This is the squeeze from your reference video.**
 **Commit:** `feat: add blob contacts`
@@ -202,12 +202,13 @@ Branch: `feat/m1-phase-1-grey-blobs`
 
 **Files:** `src/physics/world.ts`, `tests/resting.test.ts`
 
-- [ ] Test first: a 30-blob pile is still within 3 seconds after the last impact
-- [ ] Test first: resting blobs keep their area within 5%
-- [ ] Test first: a sleeping blob wakes when hit or when its support is removed
-- [ ] Test first: a blob with invalid numbers or turned inside out returns to a circle at its last good position
-- [ ] Add damping and sleep
-- [ ] Measure the time of one `step()` with 30 blobs and write it here: ______ ms
+- [x] Test first: a 30-blob pile is still within 3 seconds after the last impact
+- [x] Test first: resting blobs keep their area within 5%
+- [x] Test first: a sleeping blob wakes when hit or when its support is removed
+- [x] Test first: a blob with invalid numbers or turned inside out returns to a circle at its last good position
+- [x] Add damping and sleep. The whole pile sleeps and wakes together
+- [x] Old overlap is corrected by position only. Turning it into speed made small blobs buzz
+- [x] Measure the time of one `step()` with 30 blobs and write it here: 3.5 ms in tests on the i9-11900H while a pile settles. Phones will be slower: see Gate C
 
 **Check:** tests pass. **This is the riskiest task.** If the pile still trembles after real tuning, stop and talk to the user.
 **Commit:** `feat: add resting and recovery`
@@ -216,11 +217,11 @@ Branch: `feat/m1-phase-1-grey-blobs`
 
 **Files:** `src/game/launcher.ts`, `src/game/rng.ts`, `src/game/tiers.ts`, `src/game/game.ts`, `tests/launcher.test.ts`
 
-- [ ] Test first: the angle stays within 80 degrees to each side
-- [ ] Test first: the guide's end point matches the real first hit, within 0.125, for 20 angles including wall bounces
-- [ ] Test first: `shoot()` returns `false` until 0.4 seconds after the last shot
-- [ ] Test first: the same seed gives the same order of blobs, all from tiers 1 to 4
-- [ ] The guide uses the same gravity and time step as the real shot, stops at the first blob, and allows one wall bounce
+- [x] Test first: the angle stays within 80 degrees to each side
+- [x] Test first: the guide's end point matches the real first hit, within 0.125, for 20 angles including wall bounces
+- [x] Test first: `shoot()` returns `false` until 0.4 seconds after the last shot
+- [x] Test first: the same seed gives the same order of blobs, all from tiers 1 to 4
+- [x] The guide flies a ghost blob through the real physics (worst error measured: 0.002), stops at the first blob, and allows one wall bounce
 
 **Check:** tests pass.
 **Commit:** `feat: add launcher and guide`
@@ -229,11 +230,11 @@ Branch: `feat/m1-phase-1-grey-blobs`
 
 **Files:** `src/render/scene.ts`, `src/render/blobMesh.ts`, `src/render/launcherView.ts`, `src/input/pointer.ts`, `src/main.ts`
 
-- [ ] Draw each blob as a smooth curve through its points, with a simple grey material and a shade per size
-- [ ] Draw the container, losing line, launcher and dotted guide
-- [ ] Touch: slide to aim, lift to shoot. Mouse: move to aim, click to shoot. Sliding back onto the launcher cancels
-- [ ] Smooth the motion between physics steps for fast screens
-- [ ] Pause when the tab is hidden
+- [x] Draw each blob as a smooth curve through its points, with a simple grey material and a shade per size
+- [x] Draw the container, losing line, launcher and dotted guide
+- [x] Touch: slide to aim, lift to shoot. Mouse: move to aim, click to shoot. Sliding back onto the launcher cancels
+- [x] Smooth the motion between physics steps for fast screens
+- [x] Pause when the tab is hidden
 
 **Check:** played in Chrome in both graphics modes, with screenshots and no console errors.
 **Commit:** `feat: draw and play grey blobs`
@@ -242,20 +243,24 @@ Branch: `feat/m1-phase-1-grey-blobs`
 
 **Files:** `src/tuning/panel.ts`, `src/main.ts`
 
-- [ ] Sliders for softness, bounce, friction, damping, gravity, shot power and impact strength
-- [ ] Buttons for reset, fill with 30 blobs, slow motion, and copy settings
-- [ ] Load it only in development, so players never download it
-- [ ] Tune until it feels good, then save the values in `config.ts`
+- [x] Sliders for softness, bounce, friction, damping, gravity, shot power and impact strength
+- [x] Buttons for reset, fill with 30 blobs, slow motion, and copy settings
+- [x] Load it only in development, so players never download it
+- [x] Save the user's values in `config.ts`: springiness 6, skin 15.5, wobble 5.7, shot 24.5, impact 1.4
 
 **Check:** sliders change the feel live, and `npm run build` output does not contain lil-gui.
 **Commit:** `feat: add tuning panel`
 
 ### Gate A: is the squish fun?
 
-- [ ] You play for 10 minutes and still want another shot
-- [ ] No visible trembling
-- [ ] Shots feel fair, not random
-- [ ] **Your decision:** ______
+**Round 1:** the user liked the feel but saw strange shapes during hits. Fixed in this phase, because shaders would make bumps more visible:
+- [x] The skin now resists wrinkles. Dents after a hard hit fell from above 1.5 to under 0.1 radians, with the same squash
+- [x] Wall bounce works again and is matched to the bounce the user chose
+- [x] Blobs stuck deep inside each other slide apart (needed for merging)
+
+**Round 2:** passed. New values: springiness 3.6, skin 16.5, smoothness 13, impact 2.2
+
+- [x] **Your decision:** passed. "I like this setting and shape look great"
 
 ---
 
