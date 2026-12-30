@@ -17,13 +17,14 @@ async function start(): Promise<void> {
   const blobs = new BlobLayer();
   const launcher = new LauncherView();
   const feedback = new Feedback(stage, blobs);
-  stage.scene.add(createSet(), blobs.group, createPane(), launcher.group);
+  stage.scene.add(createSet(), blobs.group, createPane(), launcher.group, feedback.lightning.group);
   await prepareMaterials(stage);
 
   const pointer = listenToPointer(stage.renderer.domElement, {
     toWorld: stage.toWorld,
     aim: game.aim,
     shoot: () => { game.shoot(); },
+    swap: () => { game.swap(); },
   });
 
   const sound = new Sound();
@@ -32,9 +33,11 @@ async function start(): Promise<void> {
     restart() {
       blobs.clear();
       sound.restart();
+      feedback.restart();
       game.reset(Date.now());
     },
     mute: (off) => sound.mute(off),
+    tick: (fast) => sound.tick(fast),
   });
 
   let guardQuality = createQualityGuard(stage);
@@ -65,12 +68,13 @@ async function start(): Promise<void> {
     const realTime = Math.min(gap / 1000, 0.05) * playback.speed;
     const dt = realTime * feedback.timeSpeed;
     const events = game.update(dt, realTime);
+    blobs.swallow(events);
     blobs.update(game.world.bodies, game.blend, dt);
     feedback.react(events, game.world.bodies);
     feedback.update(game, realTime);
     sound.react(events, game.over ? 0 : game.danger, game.over ? 0 : game.near);
     hud.react(events);
-    hud.update();
+    hud.update(realTime);
     launcher.update(game, pointer.aiming || params.has('speedtest'), realTime);
     const work = performance.now() - now;
     stage.draw();

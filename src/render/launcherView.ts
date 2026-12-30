@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { vec3 } from 'three/tsl';
 import { config } from '../config';
 import type { Game } from '../game/game';
-import { guidePath } from '../game/launcher';
+import { guidePath, KEEP_PLACE, NEXT_PLACE } from '../game/launcher';
 import { TIER_RADIUS } from '../game/tiers';
 import { createBody, type Body } from '../physics/body';
 import { BlobMesh } from './blobMesh';
@@ -10,6 +10,31 @@ import { HELPERS } from './renderer';
 
 const DOTS = 48;
 const DOT_GAP = 0.5;
+
+/** A small picture of a blob that waits beside the launcher. */
+class Waiting {
+  private mesh: BlobMesh | null = null;
+  private tier = 0;
+  private pop = 1;
+  constructor(private readonly parent: THREE.Group, private readonly place: { x: number; y: number }) {}
+
+  update(tier: number, dt: number): void {
+    if (tier !== this.tier) {
+      if (this.mesh) { this.parent.remove(this.mesh.group); this.mesh.dispose(); this.mesh = null; }
+      this.tier = tier;
+      if (tier) {
+        this.mesh = new BlobMesh(createBody(tier, 0, 0, TIER_RADIUS[tier]));
+        this.mesh.group.position.set(this.place.x, this.place.y, 0);
+        this.parent.add(this.mesh.group);
+        this.pop = 0;
+      }
+    }
+    if (!this.mesh) return;
+    this.pop = Math.min(1, this.pop + dt / 0.3);
+    this.mesh.update(1, dt);
+    this.mesh.group.scale.setScalar(Math.max(0.001, (0.36 / Math.sqrt(TIER_RADIUS[tier])) * (1 + 2.7 * (this.pop - 1) ** 3 + 1.7 * (this.pop - 1) ** 2)));
+  }
+}
 
 /** The loaded blob and the dotted path of the next shot. */
 export class LauncherView {
@@ -21,10 +46,9 @@ export class LauncherView {
   private loadedTier = 0;
   private seen = '';
   /** How far the loaded blob is stretched along the aim, and how fast that changes. */
-  /** Small picture of the blob after this one. */
-  private waiting: BlobMesh | null = null;
-  private waitingTier = 0;
-  private pop = 1;
+  private readonly next = new Waiting(this.group, NEXT_PLACE);
+  private readonly kept = new Waiting(this.group, KEEP_PLACE);
+  private readonly slot: THREE.Mesh;
   private stretch = 0;
   private stretchSpeed = 0;
   private lastReadiness = 1;
@@ -42,6 +66,10 @@ export class LauncherView {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64), material);
     this.ring.layers.set(HELPERS);
     this.group.add(this.ring);
+    this.slot = new THREE.Mesh(new THREE.RingGeometry(0.29, 0.31, 48), material);
+    this.slot.layers.set(HELPERS);
+    this.slot.position.set(KEEP_PLACE.x, KEEP_PLACE.y, 0);
+    this.group.add(this.slot);
     this.group.position.z = 2;
   }
 
@@ -77,18 +105,9 @@ export class LauncherView {
     this.lastReadiness = game.readiness;
     this.pull(game.angle, aiming ? 0.13 : 0, dt);
 
-    if (game.next !== this.waitingTier) {
-      if (this.waiting) { this.group.remove(this.waiting.group); this.waiting.dispose(); }
-      this.waitingTier = game.next;
-      const small = createBody(game.next, 0, 0, TIER_RADIUS[game.next]);
-      this.waiting = new BlobMesh(small);
-      this.waiting.group.position.set(config.halfWidth - 0.75, config.launcherY + 0.5, 0);
-      this.group.add(this.waiting.group);
-      this.pop = 0;
-    }
-    this.pop = Math.min(1, this.pop + dt / 0.3);
-    this.waiting!.update(1, dt);
-    this.waiting!.group.scale.setScalar(Math.max(0.001, (0.36 / Math.sqrt(TIER_RADIUS[game.next])) * (1 + 2.7 * (this.pop - 1) ** 3 + 1.7 * (this.pop - 1) ** 2)));
+    this.next.update(game.next, dt);
+    this.kept.update(game.held, dt);
+    this.slot.visible = game.held === 0;
     this.group.visible = !game.over;
 
     // The next blob pops in while reloading, slightly too big and then right.

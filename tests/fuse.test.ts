@@ -71,7 +71,8 @@ test('the melt ends at the size of the new tier, without dents', () => {
 });
 
 test.each([2, 4, 6])('a tier %i merge in a tight pile does not throw its neighbours', (tier) => {
-  const game = createGame(1), r = TIER_RADIUS[tier], width = config.halfWidth;
+  const game = createGame(1), r = TIER_RADIUS[tier], width = config.halfWidth, { pullSpeed } = config;
+  config.pullSpeed = 0; // new metal pulls metal on purpose. This test is about the merge itself
   config.halfWidth = 5; // the biggest row does not fit in the real container
   // Smaller blobs of another tier lean on both sides and sit in the dip where the neck forms.
   const small = tier === 3 ? 2 : 3, R = TIER_RADIUS[small];
@@ -91,6 +92,7 @@ test.each([2, 4, 6])('a tier %i merge in a tight pile does not throw its neighbo
     }
   }
   config.halfWidth = width;
+  config.pullSpeed = pullSpeed;
   const hop = fastest ** 2 / (2 * config.gravity);
   console.log(`tier ${tier} merge: fastest neighbour ${fastest.toFixed(2)}, hop ${hop.toFixed(2)}`);
   expect(merged).toBe(true);

@@ -39,6 +39,9 @@ const BIG = 5;
 /** Merges that follow each other within this many seconds keep climbing, even from separate shots. */
 const STREAK = 2.4;
 
+/** Pitch of a hit for each material. Index 0 is unused. */
+const HIT_PITCH = [1, 1.08, 0.8, 1.32, 1.22, 1.12, 0.84, 1.18, 0.74, 1.24, 0.9];
+
 /** All stored sounds, a few versions of each so nothing repeats exactly. */
 export interface Baked { squish: AudioBuffer[][]; slap: AudioBuffer[][]; plip: AudioBuffer[]; boom: AudioBuffer[] }
 const SIZES = [0, 0.3, 0.6, 1], VERSIONS = [1, 2, 3];
@@ -108,6 +111,7 @@ export class Sound {
   private hum: { gain: GainNode; tone: OscillatorNode[] } | null = null;
   private muted = false;
   private lastImpact = 0;
+  private lastTick = 0;
   private nextBeat = 0;
   private streak = -1;
   private lastMerge = -9;
@@ -159,8 +163,14 @@ export class Sound {
       } else if (e.type === 'over') voices.over(ctx, input, t + 0.1);
       else if (e.type === 'impact' && e.speed > 4 && t - this.lastImpact > 0.045) {
         this.lastImpact = t;
-        const hard = Math.min(1, (e.speed - 4) / 20);
-        play(ctx, input, t, any(baked.slap[sizeOf(e.body.tier)]), 0.08 + 0.42 * hard, 0.93 + Math.random() * 0.14);
+        // Soft hits are quiet and dull, hard ones loud and bright.
+        const hard = Math.min(1, (e.speed - 4) / 27);
+        play(ctx, input, t, any(baked.slap[sizeOf(e.body.tier)]), 0.04 + 0.5 * hard ** 1.3, HIT_PITCH[e.body.tier] * (0.84 + 0.2 * hard + Math.random() * 0.1));
+      } else if (e.type === 'keep') play(ctx, input, t, any(baked.plip), 0.3, 0.85);
+      else if (e.type === 'power') {
+        if (e.kind === 'pull') play(ctx, input, t + 0.05, any(baked.plip), 0.2, 0.6);
+        // Every blob that grows gets its own small merge, a little after the storm itself. Eaten blobs plop when they arrive.
+        if (e.kind === 'upgrade') e.targets.forEach((_, i) => play(ctx, input, t + 0.2 + 0.13 * i, any(baked.squish[1]), 0.4, 1.25 + 0.25 * i));
       }
     }
     hum.gain.gain.setTargetAtTime(0.055 * near * near, t, near > 0 ? 0.05 : 0.025);
@@ -169,6 +179,13 @@ export class Sound {
       voices.warning(ctx, input, t, danger);
       this.nextBeat = t + 0.75 - 0.25 * danger;
     }
+  }
+
+  /** The score is counting. `fast` is 0 to 1. */
+  tick(fast: number): void {
+    if (!this.ctx || !this.input || !this.baked || this.muted || this.ctx.currentTime - this.lastTick < 0.045) return;
+    this.lastTick = this.ctx.currentTime;
+    play(this.ctx, this.input, this.lastTick, this.baked.plip[0], 0.035 + 0.03 * fast, 2.3 + 0.7 * fast);
   }
 
   /** A loose drop fell back into its blob. */

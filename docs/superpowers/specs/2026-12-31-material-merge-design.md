@@ -15,6 +15,14 @@ This section replaces anything below that disagrees with it.
 - **Depth.** Patterns in jade, ink, opal, storm and aurora sit at several depths and slide behind the surface.
 - **Quality levels.** Light and Standard only.
 
+### More fun (added after the second review)
+
+- **Hits** depend on speed, weight, angle and material. Most stay small.
+- **Score** rolls like a counter. Points fly to it from the merge.
+- **Keep slot.** Tap the launcher or the slot to keep one blob for later, or trade it back. No limit, only the normal reload time.
+- **Powers** happen when a merge makes the material. The targets are always the nearest or touching blobs, never random. Metal pulls the nearest metal. Ink drinks touching water and honey. Lava melts touching blobs up to jade. Storm upgrades the two nearest smaller blobs. An upgraded blob does not use its own power.
+- **Cinema.** Lamps switch on at the start. The room takes the mood of the highest material. Opal and above get a camera push, a dark room and light on the merge. At the end the camera pulls away.
+
 ## 1. Summary
 
 Meld is a cozy drop and merge game that runs in the browser. You aim from the top centre of a container and shoot soft blobs into it. They squash, bulge and press flat against each other. When two of the same kind touch, they melt together and transform into the next material.

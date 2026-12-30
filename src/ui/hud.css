@@ -1,8 +1,14 @@
 .hud { position: fixed; inset: 0; pointer-events: none; color: #e9eefb; --soft: #9fb0d6; }
 .hud svg { display: block; height: var(--size, 15px); overflow: visible; }
 .hud .score { position: absolute; left: var(--left); top: var(--top); --size: clamp(22px, calc(var(--unit) * .78), 44px); }
+.hud .score { display: flex; transform-origin: 0 50%; will-change: transform; }
+.hud .score > span { display: block; overflow: hidden; height: calc(var(--size) * .86); width: calc(var(--size) * .56); }
+.hud .score > span > span { display: block; will-change: transform; }
+.hud .score b { display: grid; justify-items: center; }
 .hud .best { position: absolute; left: var(--left); top: calc(var(--top) + clamp(22px, calc(var(--unit) * .78), 44px) + 5px); color: var(--soft); --size: clamp(12px, calc(var(--unit) * .3), 17px); }
 .hud .next { position: absolute; right: calc(var(--right) + var(--unit) * .75); top: calc(var(--top) + var(--unit) * .95); transform: translateX(50%); color: var(--soft); --size: clamp(12px, calc(var(--unit) * .3), 17px); }
+.hud .keep { right: calc(var(--right) + var(--unit) * 2.2); }
+.hud .hint .second { color: var(--soft); --size: clamp(12px, calc(var(--unit) * .29), 17px); margin-top: -10px; }
 .hud .hint { position: absolute; left: 0; right: 0; top: var(--middle); display: grid; justify-items: center; gap: 26px; transform: translateY(-50%); transition: opacity .5s, transform .5s cubic-bezier(.4, 0, .2, 1); color: #c3cfec; --size: clamp(14px, calc(var(--unit) * .36), 20px); }
 .hud .hint .logo { color: #f3f6ff; --size: clamp(54px, calc(var(--unit) * 1.7), 96px); }
 .hud .hint.gone { opacity: 0; transform: translateY(-62%); }

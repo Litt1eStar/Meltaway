@@ -5,6 +5,13 @@ import { createWorld, type World } from '../physics/world';
 import type { Game } from './game';
 import { TIER_RADIUS } from './tiers';
 
+/** Where the next blob waits, and where one blob can be kept for later. */
+export const NEXT_PLACE = { x: config.halfWidth - 0.75, y: config.launcherY + 0.5 }, KEEP_PLACE = { x: NEXT_PLACE.x - 1.45, y: NEXT_PLACE.y };
+
+/** Touching the launcher or the keep slot swaps instead of shooting. */
+export const onSwap = (x: number, y: number): boolean =>
+  Math.hypot(x, y - config.launcherY) <= 0.9 || Math.hypot(x - KEEP_PLACE.x, y - KEEP_PLACE.y) <= 0.7;
+
 /** A blob at the launcher, already moving toward `angle` (0 is straight down). */
 export function loadedBody(tier: number, angle: number): Body {
   const b = createBody(tier, 0, config.launcherY, TIER_RADIUS[tier]);

@@ -105,8 +105,8 @@ export async function createStage(forceWebGL: boolean): Promise<Stage> {
       y: ((camera.top - y) / (camera.top - camera.bottom)) * window.innerHeight,
     }),
     toWorld: (cx, cy) => ({
-      x: camera.left + (cx / window.innerWidth) * (camera.right - camera.left),
-      y: camera.top - (cy / window.innerHeight) * (camera.top - camera.bottom),
+      x: camera.position.x + ((cx / window.innerWidth - 0.5) * (camera.right - camera.left)) / camera.zoom,
+      y: camera.position.y + (camera.top + camera.bottom) / 2 + ((0.5 - cy / window.innerHeight) * (camera.top - camera.bottom)) / camera.zoom,
     }),
   };
   return stage;

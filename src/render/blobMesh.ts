@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { materialFor, meltingInto } from '../materials';
+import { materialFor, meltingInto, WAVES } from '../materials';
 import { config } from '../config';
 import { TOP_TIER } from '../game/tiers';
+import type { GameEvent } from '../game/game';
 import { centroid, createBody, type Body } from '../physics/body';
 
 /** Smooth points drawn between two physics points. */
@@ -46,15 +47,16 @@ export class BlobMesh {
     geometry.setAttribute('tilt', this.tilt);
     geometry.setIndex(index);
     this.mesh = new THREE.Mesh(geometry, materialFor(body.tier));
-    this.mesh.userData = { radius: body.radius, centre: new THREE.Vector2(), hit: new THREE.Vector2(), age: 9, impact: 0, melt: 1, seed: (body.id * 0.618) % 1 };
+    this.mesh.userData = { radius: body.radius, centre: new THREE.Vector2(), hit: new THREE.Vector2(), push: new THREE.Vector2(), age: 9, impact: 0, melt: 1, seed: (body.id * 0.618) % 1 };
     this.mesh.frustumCulled = false;
     this.group.add(this.mesh);
   }
 
-  /** Waves start at (x, y) in the world. */
-  hit(x: number, y: number, strength: number): void {
+  /** Waves start at (x, y) in the world. (px, py), up to length 1, pushes them to one side. */
+  hit(x: number, y: number, strength: number, px = 0, py = 0): void {
     if (strength < this.impact) return;
-    const { centre, hit } = this.mesh.userData;
+    const { centre, hit, push } = this.mesh.userData;
+    push.set(px, py);
     this.impact = strength;
     this.mesh.userData.age = 0;
     hit.set(x, y).sub(centre).divideScalar(this.body.radius).clampLength(0, 1);
@@ -71,7 +73,7 @@ export class BlobMesh {
 
   /** Redraw the outline. `blend` is the position between the last two physics steps. */
   update(blend: number, dt: number): void {
-    this.impact *= Math.exp(-2 * dt);
+    this.impact *= Math.exp(-WAVES[this.body.tier].fade * dt);
     if (this.coming > 0 && (this.wait -= dt) <= 0) {
       this.hit(this.comingX, this.comingY, this.coming);
       this.coming = 0;
@@ -149,8 +151,8 @@ export class BlobMesh {
  * Then the tip flies free for a moment, and its blob pulls it back in.
  */
 interface Strand { mesh: BlobMesh; home: number; angle: number; size: number; wait: number; x: number; y: number; vx: number; vy: number; time: number; attached: boolean }
-/** A blob that is no longer in the game and shrinks away. */
-interface Leaving { blob: BlobMesh; x: number; y: number; time: number }
+/** A blob that is no longer in the game and shrinks away, into `home` if it was eaten. */
+interface Leaving { blob: BlobMesh; x: number; y: number; time: number; home: Body | null }
 
 /** Keeps one mesh for every blob in the world. */
 export class BlobLayer {
@@ -163,8 +165,22 @@ export class BlobLayer {
   private clearing = false;
 
   /** Make a blob react to being hit at (x, y). */
-  hit(body: Body, x: number, y: number, speed: number): void {
-    this.blobs.get(body.id)?.hit(x, y, Math.min(1, speed / 13));
+  hit(body: Body, x: number, y: number, strength: number, px: number, py: number): void {
+    this.blobs.get(body.id)?.hit(x, y, strength, px, py);
+  }
+
+  /** Blobs that a new material eats fly into it. Call before `update`, which forgets blobs that left the game. */
+  swallow(events: GameEvent[]): void {
+    for (const e of events) {
+      if (e.type !== 'power' || e.kind !== 'eat') continue;
+      e.targets.forEach((t, i) => {
+        const blob = this.blobs.get(t.id);
+        if (!blob) return;
+        this.blobs.delete(t.id);
+        blob.group.position.z = 0.5;
+        this.leaving.push({ blob, x: t.x, y: t.y, time: -0.05 * i, home: e.body });
+      });
+    }
   }
 
   /** A wave that travels outward through the pile and fades with distance. */
@@ -212,7 +228,7 @@ export class BlobLayer {
     for (const [id, blob] of this.blobs) {
       if (alive.has(id)) continue;
       this.blobs.delete(id);
-      if (this.clearing || blob.body.tier === TOP_TIER) { const { x, y } = centroid(blob.body); this.leaving.push({ blob, x, y, time: -0.022 * Math.max(0, y) }); }
+      if (this.clearing || blob.body.tier === TOP_TIER) { const { x, y } = centroid(blob.body); this.leaving.push({ blob, x, y, time: -0.022 * Math.max(0, y), home: null }); }
       else this.remove(blob);
     }
     this.clearing = false;
@@ -221,8 +237,11 @@ export class BlobLayer {
       l.time += dt;
       const t = Math.max(0, l.time / 0.3), size = Math.max(0.001, 1 + 0.5 * t - 1.5 * t * t * t);
       l.blob.group.scale.setScalar(size);
-      l.blob.group.position.set(l.x * (1 - size), l.y * (1 - size), 0);
+      const to = l.home ? centroid(l.home) : l, k = Math.min(1, t * t);
+      l.blob.group.position.x = l.x * (1 - size) + (to.x - l.x) * k;
+      l.blob.group.position.y = l.y * (1 - size) + (to.y - l.y) * k;
       if (t < 1) return true;
+      if (l.home) { this.blobs.get(l.home.id)?.hit(l.x, l.y, 0.7); this.onReturn(); }
       this.remove(l.blob);
       return false;
     });

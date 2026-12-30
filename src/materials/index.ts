@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, exp, float, floor, fract, length, max, mix, positionLocal, positionWorld, pow, renderOutput, screenCoordinate, select, sin, smoothstep, sqrt, time, uniform, userData, varying, vec3, vec4 } from 'three/tsl';
+import { attribute, dot, exp, float, floor, fract, length, max, mix, positionLocal, positionWorld, pow, renderOutput, screenCoordinate, select, sin, smoothstep, sqrt, time, uniform, userData, varying, vec3, vec4 } from 'three/tsl';
 import { honey } from './honey';
 import { forMirror, mirror } from './light';
 import { metal } from './metal';
@@ -10,10 +10,26 @@ import { water } from './water';
 /** One material per tier. Index 0 is unused. */
 const TIERS: Material[] = [water, water, honey, metal, jade, pearl, ink, opal, lava, storm, aurora];
 
+/** How a hit runs over each skin: how tight the waves are, how fast they travel, how high they are, and how fast they fade. */
+export const WAVES: { tight: number; speed: number; high: number; fade: number }[] = [
+  { tight: 12, speed: 3.4, high: 0.55, fade: 2 },
+  { tight: 13, speed: 4.2, high: 0.8, fade: 1.6 }, // water: high waves that keep running
+  { tight: 5, speed: 1.3, high: 0.6, fade: 2.6 }, // honey: one slow, thick wave
+  { tight: 24, speed: 7.5, high: 0.42, fade: 1.5 }, // metal: fine rings that race around, like a struck bell
+  { tight: 9, speed: 5, high: 0.16, fade: 5 }, // jade: almost hard
+  { tight: 8, speed: 3.4, high: 0.32, fade: 2.6 }, // pearl
+  { tight: 7, speed: 2, high: 0.7, fade: 1.7 }, // ink: lazy swell
+  { tight: 15, speed: 5, high: 0.4, fade: 2.4 }, // opal
+  { tight: 4.5, speed: 1.1, high: 0.5, fade: 2.4 }, // lava: heavy and slow
+  { tight: 18, speed: 6.5, high: 0.6, fade: 1.5 }, // storm: nervous
+  { tight: 6, speed: 1.9, high: 0.6, fade: 1.3 }, // aurora: long and calm
+];
+
 /** Outline direction at the edge, zero in the middle. The mesh fills it in. */
 const tilt = (): Node => varying(attribute('tilt', 'vec2'));
 
-function surface(): Surface {
+function surface(tier: number): Surface {
+  const { tight, speed, high } = WAVES[tier];
   const lean = tilt(), edge = length(lean).min(1), at: Node = positionWorld.xy;
   const centre: Node = userData('centre', 'vec2'), radius: Node = userData('radius', 'float'), impact: Node = userData('impact', 'float'), age: Node = userData('age', 'float');
   // A ball that is slightly flat in front, because it leans against the glass.
@@ -21,9 +37,12 @@ function surface(): Surface {
   const flat = lean.div(max(edge, 1e-4)).mul(steep);
 
   // Waves run over the skin, away from the place that was hit.
-  const local = positionLocal.xy.sub(centre).div(radius), from = local.sub(userData('hit', 'vec2') as Node), far = length(from), behind = far.sub(age.mul(3.4));
-  const wave = sin(behind.mul(12)).mul(exp(behind.mul(1.7)).min(1)).mul(smoothstep(0.1, -0.1, behind)).mul(impact);
-  const n = vec3(flat.add(from.div(max(far, 0.05)).mul(wave).mul(0.55)), sqrt(float(1).sub(steep.mul(steep)))).normalize();
+  const local = positionLocal.xy.sub(centre).div(radius), from = local.sub(userData('hit', 'vec2') as Node), far = length(from), behind = far.sub(age.mul(speed));
+  const way = from.div(max(far, 0.05));
+  const wave = sin(behind.mul(tight)).mul(exp(behind.mul(1.7)).min(1)).mul(smoothstep(0.1, -0.1, behind)).mul(impact)
+    // A sideways hit pushes the waves forward.
+    .mul(dot(way, userData('push', 'vec2') as Node).add(1));
+  const n = vec3(flat.add(way.mul(wave).mul(high)), sqrt(float(1).sub(steep.mul(steep)))).normalize();
   return { normal: n, edge, local, thickness: n.z, at, radius, impact, seed: userData('seed', 'float') };
 }
 
@@ -56,7 +75,7 @@ const changing = new Map<number, THREE.Material>();
 
 export function materialFor(tier: number): THREE.Material {
   let m = finished.get(tier);
-  if (!m) finished.set(tier, (m = build(TIERS[tier](surface()))));
+  if (!m) finished.set(tier, (m = build(TIERS[tier](surface(tier)))));
   return m;
 }
 
@@ -64,7 +83,7 @@ export function materialFor(tier: number): THREE.Material {
 export function meltingInto(tier: number): THREE.Material {
   let m = changing.get(tier);
   if (!m) {
-    const s = surface(), melt: Node = userData('melt', 'float');
+    const s = surface(tier), melt: Node = userData('melt', 'float');
     const uneven = sin(s.at.x.mul(4.3).add(time.mul(3))).add(sin(s.at.y.mul(5.1).sub(time.mul(2.3)))).mul(0.055);
     const front = s.edge.add(uneven).sub(melt.mul(1.45).sub(0.2));
     const c = mix(TIERS[tier](s), TIERS[tier - 1](s), smoothstep(-0.09, 0.09, front));

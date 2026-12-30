@@ -78,19 +78,23 @@ export interface Movement {
   damping: number;
   /** How quickly it springs back. Multiplies `shapeHz`. */
   spring: number;
+  /** How much it bounces. Multiplies `wallBounce`. */
+  bounce: number;
+  /** How much it sticks to what it slides over. Multiplies `friction`. */
+  grip: number;
 }
 
 /** How each tier's material moves. Index 0 is unused. */
 export const MOVEMENT: Movement[] = [
-  { density: 1, damping: 1, spring: 1 },
-  { density: 1, damping: 1, spring: 1 }, // water
-  { density: 1.25, damping: 6, spring: 1 }, // honey: heavy and syrupy
-  { density: 1.4, damping: 0.9, spring: 1.5 }, // liquid metal: dense, tight and quick
-  { density: 1.3, damping: 2.2, spring: 1.3 }, // jade: firm, like a polished stone
-  { density: 1.1, damping: 1.4, spring: 1.2 }, // pearl: smooth and a little springy
-  { density: 1, damping: 2.4, spring: 0.95 }, // ink: soft and lazy
-  { density: 1.15, damping: 1.2, spring: 1.25 }, // opal: lively
-  { density: 1.3, damping: 3, spring: 1 }, // lava: thick
-  { density: 1, damping: 1, spring: 1.1 }, // storm: light and restless
-  { density: 1, damping: 1.6, spring: 1 }, // aurora: calm
+  { density: 1, damping: 1, spring: 1, bounce: 1, grip: 1 },
+  { density: 1, damping: 0.85, spring: 0.9, bounce: 1.05, grip: 0.5 }, // water: loose and slippery
+  { density: 1.25, damping: 6, spring: 1, bounce: 0.15, grip: 2.4 }, // honey: heavy, syrupy and sticky
+  { density: 1.55, damping: 0.9, spring: 1.5, bounce: 0.95, grip: 0.6 }, // liquid metal: dense, tight and quick
+  { density: 1.3, damping: 2.2, spring: 1.3, bounce: 1.05, grip: 0.8 }, // jade: firm, like a polished stone
+  { density: 1.1, damping: 1.4, spring: 1.2, bounce: 1.12, grip: 0.7 }, // pearl: smooth and a little springy
+  { density: 1, damping: 2.4, spring: 0.95, bounce: 0.7, grip: 1 }, // ink: soft and lazy
+  { density: 1.15, damping: 1.2, spring: 1.25, bounce: 1.1, grip: 0.8 }, // opal: lively
+  { density: 1.3, damping: 3, spring: 1, bounce: 0.2, grip: 2.2 }, // lava: thick
+  { density: 1, damping: 1, spring: 1.1, bounce: 1.14, grip: 0.5 }, // storm: light and restless
+  { density: 1, damping: 1.6, spring: 1, bounce: 0.85, grip: 0.7 }, // aurora: calm
 ];

@@ -59,13 +59,18 @@ const roomPicture = paint(512, (u, v, out) => {
 
 /** The camera leans a little with the aim, so highlights slide over every surface. */
 export const sway: Node = uniform(new THREE.Vector2());
+/** How far the lamps on the left and right are switched on, 0 to 1. */
+export const lamps: Node = uniform(new THREE.Vector2(1, 1));
+const lit = (d: Node): Node => mix(lamps.x, lamps.y, smoothstep(-0.35, 0.35, d.x));
+/** Colour and strength of the light on the wall. */
+export const mood: Node = uniform(new THREE.Vector3(1, 1, 1));
 /** Place of a direction in the studio picture. The lamps are close, so every blob sees them from a different side. */
 const roomPlace = (d: Node, at: Node): Node =>
   d.xy.div(sqrt((max(d.z.add(1), 2e-3) as Node).mul(2))).add(at.sub(vec2(0, 5)).mul(vec2(0.017, 0.012))).add(sway).mul(0.5).add(0.5);
 /** Light arriving at a place in the world from any direction. */
-export const roomLight = (d: Node, at: Node): Node => texture(roomPicture, roomPlace(d, at)).rgb;
+export const roomLight = (d: Node, at: Node): Node => texture(roomPicture, roomPlace(d, at)).rgb.mul(lit(d));
 /** The same for a rough surface, which mixes light from many directions. `blur` halves the detail with each step. */
-export const softLight = (d: Node, at: Node, blur: number): Node => texture(roomPicture, roomPlace(d, at)).level(float(blur)).rgb;
+export const softLight = (d: Node, at: Node, blur: number): Node => texture(roomPicture, roomPlace(d, at)).level(float(blur)).rgb.mul(lit(d));
 
 /** Part of the world stored in the backdrop. */
 const SPAN = 36, MID_Y = 7;
@@ -77,7 +82,7 @@ const wallPicture = paint(256, (u, v, out) => {
   out[1] = 0.006 + 0.072 * spot ** 1.6 + 0.008 * warm;
   out[2] = 0.0085 + 0.082 * spot ** 1.6 + 0.007 * warm;
 });
-export const backdrop = (at: Node): Node => texture(wallPicture, at.sub(vec2(0, MID_Y)).div(SPAN).add(0.5)).level(float(0)).rgb;
+export const backdrop = (at: Node): Node => texture(wallPicture, at.sub(vec2(0, MID_Y)).div(SPAN).add(0.5)).level(float(0)).rgb.mul(mood);
 
 /** Area of the world covered by the reflection picture. */
 export const MIRROR = { left: -6, right: 6, bottom: -2, top: 13 };

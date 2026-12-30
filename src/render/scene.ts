@@ -12,6 +12,9 @@ const WALL = 0.2, BASE = 0.42;
 /** 0 is safe, 1 is lost. Makes the line and the top of the container glow. */
 export const danger = uniform(0);
 
+/** A big moment: where it happens, its light, and how strong it is (0 to 1). The room goes dark around it. */
+export const spotlight = { at: uniform(new THREE.Vector2()), color: uniform(new THREE.Vector3(1, 1, 1)), strength: uniform(0) };
+
 /** Distance to a box with round corners. Negative inside. */
 const roundBox = (p: Node, x: number, y: number, w: number, h: number, round: number): Node => {
   const d = abs(p.sub(vec2(x, y))).sub(vec2(w - round, h - round));
@@ -61,7 +64,8 @@ export function createSet(): THREE.Mesh {
     });
     return c;
   }) as Node)();
-  let c: Node = drawn;
+  const away = length(at.sub(spotlight.at)), k = spotlight.strength as Node;
+  let c: Node = drawn.mul(float(1).sub(k.mul(0.78))).add((spotlight.color as Node).mul(exp(away.mul(away).mul(-0.07))).mul(k).mul(inside.mul(0.8).add(0.2)).mul(0.16));
 
   // Losing line: engraved dashes that fade out toward the walls.
   const dash = smoothstep(0.16, 0.12, abs(fract(at.x.mul(2)).sub(0.5))), up = at.y.sub(config.lineY);

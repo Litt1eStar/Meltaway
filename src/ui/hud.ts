@@ -22,7 +22,11 @@ const make = (parent: HTMLElement, tag: string, name: string): HTMLElement => {
 export interface HudOptions {
   restart(): void;
   mute(off: boolean): void;
+  /** The score is counting. `fast` is 0 to 1. */
+  tick(fast: number): void;
 }
+
+const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((d) => `<b>${letters(String(d))}</b>`).join('');
 
 /** Score, best, next label, buttons, hint and the game over screen. Everything else is drawn in the world. */
 export class Hud {
@@ -30,18 +34,26 @@ export class Hud {
   private readonly score = make(this.root, 'div', 'score');
   private readonly best = make(this.root, 'div', 'best');
   private readonly next = make(this.root, 'div', 'next');
+  private readonly keep = make(this.root, 'div', 'next keep');
   private readonly hint = make(this.root, 'div', 'hint');
   private readonly end = make(this.root, 'button', 'end') as HTMLButtonElement;
   private readonly pops: HTMLElement[] = [];
   private pop = 0;
-  private shown = -1;
+  private readonly digits: HTMLElement[] = [];
+  /** What the score shows now, how fast it moves, and where it is going. */
+  private shown = 0;
+  private speed = 0;
+  private goal = 0;
+  /** Points still flying to the score. */
+  private flying: { points: number; left: number }[] = [];
   private bestScore = Number(memory.get('best')) || 0;
   private endTime = 0;
 
-  constructor(private readonly stage: Stage, private readonly game: Game, options: HudOptions) {
+  constructor(private readonly stage: Stage, private readonly game: Game, private readonly options: HudOptions) {
     this.next.innerHTML = letters('next');
-    this.hint.innerHTML = `<div class="logo">${letters('meld', 1.5)}</div><div>${letters(matchMedia('(pointer: coarse)').matches ? 'slide to aim, lift to shoot' : 'aim, then click to shoot')}</div>`;
-    for (let i = 0; i < 6; i++) this.pops.push(make(this.root, 'div', 'pop'));
+    this.keep.innerHTML = letters('keep');
+    this.hint.innerHTML = `<div class="logo">${letters('meld', 1.5)}</div><div>${letters(matchMedia('(pointer: coarse)').matches ? 'slide to aim, lift to shoot' : 'aim, then click to shoot')}</div><div class="second">${letters('tap the blob on top to keep it for later')}</div>`;
+    for (let i = 0; i < 10; i++) this.pops.push(make(this.root, 'div', 'pop'));
 
     const buttons = make(this.root, 'div', 'buttons');
     const toggle = (icon: string, label: string, on: boolean, change: (on: boolean) => void): void => {
@@ -66,6 +78,7 @@ export class Hud {
       if (performance.now() - this.endTime < 700) return;
       this.end.hidden = true;
       options.restart();
+      this.settle();
       this.showBest();
     });
     this.showBest();
@@ -77,18 +90,52 @@ export class Hud {
     for (const e of events) {
       if (e.type === 'shoot') this.hint.classList.add('gone');
       else if (e.type === 'over') this.finish();
-      // Small merges stay quiet.
-      else if (e.type === 'merge' && !this.game.over && (e.chain > 1 || e.to === 0 || e.to > 4)) this.popup(e.x, e.y, e.points, e.chain);
+      else if (e.type === 'merge' && !this.game.over) this.popup(e.x, e.y, e.points, e.chain, e.chain > 1 || e.to === 0 || e.to > 4);
+      else if (e.type === 'power' && e.points && !this.game.over) this.popup(e.x, e.y + 0.8, e.points, 1, false);
     }
   }
 
-  update(): void {
-    const { score } = this.game;
-    if (score === this.shown) return;
-    // Count up quickly instead of jumping.
-    this.shown = score < this.shown || this.shown < 0 ? score : this.shown + Math.ceil((score - this.shown) / 6);
-    this.score.innerHTML = letters(String(this.shown));
-    this.score.setAttribute('aria-label', `Score ${this.shown}`);
+  update(dt: number): void {
+    this.flying = this.flying.filter((f) => {
+      if ((f.left -= dt) > 0) return true;
+      this.goal += f.points;
+      return false;
+    });
+    if (this.shown === this.goal && this.digits.length) return;
+    // Speeds up, rolls, and slows down softly. Bigger steps take a little longer.
+    const before = Math.floor(this.shown), pull = 9 - Math.min(4, (this.goal - this.shown) / 40);
+    for (let left = dt; left > 0; left -= 0.008) {
+      const h = Math.min(left, 0.008);
+      this.speed += ((this.goal - this.shown) * pull * pull - 2 * pull * this.speed) * h;
+      this.shown += this.speed * h;
+    }
+    if (this.goal - this.shown < 0.03) { this.shown = this.goal; this.speed = 0; }
+    const fast = Math.min(1, this.speed / 220);
+    if (Math.floor(this.shown) !== before) this.options.tick(fast);
+    this.drawScore();
+    this.score.style.transform = `scale(${1 + 0.3 * Math.sqrt(fast)})`;
+  }
+
+  /** Show the real score at once and forget points in the air. */
+  private settle(): void {
+    this.flying = [];
+    this.goal = this.shown = this.game.score;
+    this.speed = 0;
+    this.score.style.transform = '';
+    this.drawScore();
+  }
+
+  /** Every digit is a wheel. A wheel turns when the one to its right passes 9. */
+  private drawScore(): void {
+    const many = String(Math.floor(this.shown)).length;
+    while (this.digits.length < many) { const wheel = document.createElement('span'); wheel.innerHTML = `<span>${DIGITS}</span>`; this.score.prepend(wheel); this.digits.push(wheel.firstElementChild as HTMLElement); }
+    while (this.digits.length > many) this.digits.pop()!.parentElement!.remove();
+    let turn = this.shown % 10;
+    for (let i = 0; i < many; i++) {
+      if (i > 0) turn = (Math.floor(this.shown / 10 ** i) % 10) + Math.max(0, turn - 9);
+      this.digits[i].style.transform = `translateY(${(-turn / 11) * 100}%)`;
+    }
+    this.score.setAttribute('aria-label', `Score ${this.game.score}`);
   }
 
   private showBest(): void {
@@ -96,6 +143,7 @@ export class Hud {
   }
 
   private finish(): void {
+    this.settle();
     const { score } = this.game, record = score > this.bestScore;
     if (record) { this.bestScore = score; memory.set('best', String(score)); }
     this.end.innerHTML = `<span class="big">${letters(String(score), 1.3)}</span><span class="${record ? 'record' : 'line'}">${letters(record ? 'new best' : `best ${this.bestScore}`)}</span><span class="again">${letters('tap to play again')}</span>`;
@@ -104,17 +152,24 @@ export class Hud {
     this.endTime = performance.now();
   }
 
-  private popup(x: number, y: number, points: number, chain: number): void {
+  /** Points appear at the merge, wait a moment, and fly to the score. */
+  private popup(x: number, y: number, points: number, chain: number, loud: boolean): void {
     const e = this.pops[this.pop++ % this.pops.length], p = this.stage.toPixels(x, Math.min(y, config.lineY));
     e.innerHTML = letters(`+${points}`) + (chain > 1 ? `<i>${letters(`×${chain}`)}</i>` : '');
     e.style.left = `${p.x}px`;
     e.style.top = `${p.y}px`;
-    e.style.setProperty('--size', `${Math.min(30, 13 + points * 0.28)}px`);
+    e.style.setProperty('--size', `${loud ? Math.min(34, 15 + points * 0.3) : 12}px`);
+    const box = this.score.getBoundingClientRect(), dx = box.left + box.width / 2 - p.x, dy = box.top + box.height / 2 - p.y;
+    const seconds = loud ? 1.05 : 0.7, full = loud ? 1 : 0.75, at = (mx: number, my: number, size: number): string => `translate(calc(-50% + ${mx}px), calc(-50% + ${my}px)) scale(${size})`;
     e.getAnimations().forEach((a) => a.cancel());
-    e.animate(
-      [{ opacity: 0, transform: 'translate(-50%,-20%) scale(.6)' }, { opacity: 1, transform: 'translate(-50%,-70%) scale(1.08)', offset: 0.18 }, { opacity: 1, transform: 'translate(-50%,-90%) scale(1)', offset: 0.6 }, { opacity: 0, transform: 'translate(-50%,-150%) scale(1)' }],
-      { duration: 1100, easing: 'cubic-bezier(.2,.7,.3,1)' },
-    );
+    e.animate([
+      { opacity: 0, transform: at(0, 0, 0.5), easing: 'cubic-bezier(.2,.9,.3,1)' },
+      { opacity: full, transform: at(0, -20, 1.1), offset: 0.2, easing: 'ease-out' },
+      { opacity: full, transform: at(0, -28, 1), offset: 0.5, easing: 'cubic-bezier(.6,0,.9,.5)' },
+      { opacity: full, transform: at(dx * 0.8, dy * 0.86, 0.75), offset: 0.92 },
+      { opacity: 0, transform: at(dx, dy, 0.5) },
+    ], { duration: seconds * 1000 });
+    this.flying.push({ points, left: seconds * 0.94 });
   }
 
   /** Line the texts up with the container. */

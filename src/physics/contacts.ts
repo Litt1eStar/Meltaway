@@ -1,4 +1,4 @@
-import { config } from '../config';
+import { config, MOVEMENT } from '../config';
 import type { Body } from './body';
 
 /** Size of the array that `outlineBox` fills. */
@@ -48,6 +48,7 @@ function insideOutline(q: Float32Array, n: number, x: number, y: number): boolea
 /** Push the points of `a` out of `b`. Returns whether any point was inside. */
 function pushPoints(a: Body, b: Body, boxB: Float32Array, h: number, solve: boolean): boolean {
   const p = a.pos, q = b.pos, pp = a.prev, qp = b.prev, m = b.n;
+  const friction = (config.friction * (MOVEMENT[a.tier].grip + MOVEMENT[b.tier].grip)) / 2;
   let found = false;
   for (let i = 0; i < a.n; i++) {
     const k = 2 * i;
@@ -114,7 +115,7 @@ function pushPoints(a: Body, b: Body, boxB: Float32Array, h: number, solve: bool
     const total = a.invMass + b.invMass * (s * s + t * t);
     const tx = -ny, ty = nx;
     const slide = rx * tx + ry * ty;
-    const most = config.friction * (depth + old);
+    const most = friction * (depth + old);
     const grip = Math.max(-most, Math.min(most, slide));
     const mx = (nx * depth - tx * grip) / total, my = (ny * depth - ty * grip) / total;
     p[k] += mx * a.invMass; p[k + 1] += my * a.invMass;
@@ -150,7 +151,7 @@ export const overlaps = (a: Body, b: Body, boxA: Float32Array, boxB: Float32Arra
 
 /** Keep points inside the container. `wall` is -1 for the left wall, 1 for the right one. The strongest hit is left in `hit`. */
 export function keepInside(b: Body): { floor: boolean; wall: number } {
-  const { pos, prev, n } = b, limit = config.halfWidth;
+  const { pos, prev, n } = b, limit = config.halfWidth, friction = config.friction * MOVEMENT[b.tier].grip;
   let floor = false, wall = 0;
   hit.speed = 0;
   for (let i = 0; i < n; i++) {
@@ -162,7 +163,7 @@ export function keepInside(b: Body): { floor: boolean; wall: number } {
       if (speed > hit.speed) { hit.speed = speed; hit.x = wall * limit; hit.y = pos[k + 1]; hit.nx = -wall; hit.ny = 0; hit.slide = -wall * b.vel[k + 1]; }
       pos[k] = Math.sign(pos[k]) * limit;
       const slide = pos[k + 1] - prev[k + 1];
-      pos[k + 1] -= Math.max(-config.friction * over, Math.min(config.friction * over, slide));
+      pos[k + 1] -= Math.max(-friction * over, Math.min(friction * over, slide));
     }
     const under = -pos[k + 1];
     if (under > 0) {
@@ -171,7 +172,7 @@ export function keepInside(b: Body): { floor: boolean; wall: number } {
       if (speed > hit.speed) { hit.speed = speed; hit.x = pos[k]; hit.y = 0; hit.nx = 0; hit.ny = 1; hit.slide = -b.vel[k]; }
       pos[k + 1] = 0;
       const slide = pos[k] - prev[k];
-      pos[k] -= Math.max(-config.friction * under, Math.min(config.friction * under, slide));
+      pos[k] -= Math.max(-friction * under, Math.min(friction * under, slide));
     }
   }
   return { floor, wall };
@@ -186,7 +187,7 @@ export function softenBounce(b: Body, floor: boolean, wall: number, h: number): 
   let vx = 0, vy = 0;
   for (let i = 0; i < n; i++) { vx += vel[2 * i]; vy += vel[2 * i + 1]; }
   vx /= n; vy /= n;
-  const lose = Math.exp(-(1 - config.wallBounce) * 60 * h / Math.sqrt(b.radius)) - 1;
+  const lose = Math.exp(-(1 - Math.min(0.97, config.wallBounce * MOVEMENT[b.tier].bounce)) * 60 * h / Math.sqrt(b.radius)) - 1;
   const dx = wall !== 0 && vx * wall < 0 ? vx * lose : 0;
   const dy = floor && vy > 0 ? vy * lose : 0;
   if (dx === 0 && dy === 0) return;
