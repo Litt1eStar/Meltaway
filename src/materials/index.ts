@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, exp, float, fract, length, max, mix, positionLocal, positionWorld, pow, renderOutput, screenCoordinate, sin, smoothstep, sqrt, time, userData, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { honey } from './honey';
 import { placeholder } from './placeholder';
 import type { Material, Node, Surface } from './types';
 import { water } from './water';
@@ -8,7 +9,7 @@ import { water } from './water';
 const TIERS: Material[] = [
   water,
   water,
-  placeholder(0.86, 0.4, 0.05),
+  honey,
   placeholder(0.42, 0.46, 0.54),
   placeholder(0.05, 0.4, 0.17),
   placeholder(0.8, 0.72, 0.6),
@@ -29,7 +30,7 @@ function surface(): Surface {
   const flat = lean.div(max(edge, 1e-4)).mul(steep);
   const z = sqrt(float(1).sub(steep.mul(steep)));
   return {
-    normal: vec3(flat, z), edge, thickness: z, at: positionWorld.xy,
+    normal: vec3(flat, z), local: lean, edge, thickness: z, at: positionWorld.xy,
     radius: userData('radius', 'float'), impact: userData('impact', 'float'), seed: userData('seed', 'float'),
   };
 }

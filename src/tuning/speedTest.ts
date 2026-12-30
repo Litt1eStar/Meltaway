@@ -36,7 +36,9 @@ export function startSpeedTest(game: Game, stage: Stage): (work: number, gap: nu
     const report = [`${stage.mode}, ${innerWidth}x${innerHeight} at ${devicePixelRatio}x${hidden ? ' (NOT VALID: the page was hidden for a while, please run it again)' : ''}`, ...lines].join('\n');
     box.textContent = `DONE\n${report}`;
     fetch('/speed-test-result', { method: 'POST', body: `${report}\n${navigator.userAgent}` })
-      .then(() => { box.textContent += '\nResults sent. You can play now.'; })
+      .then((answer) => {
+        if (!answer.ok) throw new Error('not received');
+        box.textContent += '\nResults sent. You can play now.'; })
       .catch(() => { box.textContent += '\nCould not send. Please take a screenshot.'; });
   };
 

@@ -1,3 +1,5 @@
+import { MOVEMENT } from '../config';
+
 export interface Body {
   id: number;
   tier: number;
@@ -30,7 +32,7 @@ export function pointCount(radius: number): number {
   return Math.min(48, Math.max(16, Math.round(16 * Math.pow(radius / 0.5, 0.53))));
 }
 
-export function createBody(tier: number, x: number, y: number, radius: number, density = 1): Body {
+export function createBody(tier: number, x: number, y: number, radius: number, density = MOVEMENT[tier].density): Body {
   const n = pointCount(radius);
   const rest = new Float32Array(2 * n);
   const pos = new Float32Array(2 * n);

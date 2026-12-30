@@ -1,4 +1,4 @@
-import { config } from '../config';
+import { config, MOVEMENT } from '../config';
 import { polygonArea, type Body } from './body';
 
 /** Move points by their speed, remembering where they started. */
@@ -81,7 +81,7 @@ export function keepShape(b: Body, h: number): void {
   }
   const len = Math.hypot(dot, cross) || 1;
   const cos = dot / len, sin = cross / len;
-  const shape = springStep(config.shapeHz / Math.sqrt(b.radius), h);
+  const shape = springStep((config.shapeHz * MOVEMENT[b.tier].spring) / Math.sqrt(b.radius), h);
   for (let i = 0; i < n; i++) {
     const rx = rest[2 * i], ry = rest[2 * i + 1];
     pos[2 * i] += (cx + cos * rx - sin * ry - pos[2 * i]) * shape;
@@ -129,7 +129,7 @@ export function updateVelocity(b: Body, h: number): number {
     inertia += x * x + y * y;
   }
   const w = spin / inertia;
-  const keep = Math.exp(-config.wobbleDamping * h);
+  const keep = Math.exp(-config.wobbleDamping * MOVEMENT[b.tier].damping * h);
   for (let i = 0; i < n; i++) {
     const rx = vx - w * (pos[2 * i + 1] - cy), ry = vy + w * (pos[2 * i] - cx);
     vel[2 * i] = rx + (vel[2 * i] - rx) * keep;

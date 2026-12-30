@@ -362,7 +362,7 @@ Branch: `feat/m1-phase-4-materials`
 
 - [x] Make light see a rounded surface. (Changed: the shader calculates the round shape from the outline direction, so no inner rings are needed)
 - [x] Give the shader thickness, distance to the edge and recent impact. (Pressure is left out until a material needs it)
-- [ ] Define one interface for every material: surface (done), movement (density, damping, softness; comes with honey) and particles (Phase 5)
+- [x] Define one interface for every material: surface and movement (density, damping, spring). Particles follow in Phase 5
 - [x] Move the plain colours to this interface
 
 **Check:** blobs look round and stay smooth when badly squashed, in both graphics modes.
@@ -398,8 +398,9 @@ Branch: `feat/m1-phase-4-materials`
 
 **Files:** `src/materials/honey.ts`
 
-- [ ] Amber, darker where thick, warm inner glow, slow highlights
-- [ ] Heavy, strongly damped movement
+- [x] Amber, darker where thick, warm inner glow, slow highlights
+- [x] Heavy, strongly damped movement (`MOVEMENT` in `src/config.ts`; wobbles about half as much as water)
+- [ ] **Your decision on honey:** ______
 
 **Check:** same as water, and impossible to confuse with it. **You approve it.**
 **Commit:** `feat: add honey`

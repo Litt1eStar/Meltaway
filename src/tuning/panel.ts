@@ -1,5 +1,5 @@
 import GUI from 'lil-gui';
-import { config } from '../config';
+import { config, MOVEMENT } from '../config';
 import type { Game } from '../game/game';
 import { TIER_RADIUS } from '../game/tiers';
 import { createBody } from '../physics/body';
@@ -17,6 +17,10 @@ export function openPanel(game: Game): void {
   soft.add(config, 'edgeHz', 8, 25, 0.5).name('skin tightness');
   soft.add(config, 'wobbleDamping', 0.5, 15, 0.1).name('wobble fades');
   soft.add(config, 'wrinkleHz', 0, 70, 1).name('smoothness');
+
+  const honey = gui.addFolder('Honey');
+  honey.add(MOVEMENT[2], 'damping', 1, 10, 0.1).name('thickness');
+  honey.add(MOVEMENT[2], 'spring', 0.4, 1.5, 0.05).name('springiness');
 
   const contact = gui.addFolder('Contact');
   contact.add(config, 'wallBounce', 0, 1, 0.01).name('wall bounce');
@@ -52,7 +56,8 @@ export function openPanel(game: Game): void {
     },
     load: () => { game.current = pick.tier; },
     copy: () => {
-      const changed = Object.fromEntries(Object.entries(config).filter(([k, v]) => start[k as keyof typeof start] !== v));
+      const changed: Record<string, unknown> = Object.fromEntries(Object.entries(config).filter(([k, v]) => start[k as keyof typeof start] !== v));
+      Object.assign(changed, { honey: MOVEMENT[2] });
       void navigator.clipboard.writeText(JSON.stringify(changed, null, 2));
     },
     defaults: () => { Object.assign(config, start); gui.controllersRecursive().forEach((c) => c.updateDisplay()); },

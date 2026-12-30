@@ -57,3 +57,22 @@ export const config = {
   impactStrength: 2.2,
   reloadTime: 0.4,
 };
+
+export interface Movement {
+  /** Weight for its size. */
+  density: number;
+  /** How fast wobbling dies. Multiplies `wobbleDamping`. */
+  damping: number;
+  /** How quickly it springs back. Multiplies `shapeHz`. */
+  spring: number;
+}
+
+const PLAIN: Movement = { density: 1, damping: 1, spring: 1 };
+
+/** How each tier's material moves. Index 0 is unused. Tiers without a material of their own share PLAIN. */
+export const MOVEMENT: Movement[] = [
+  PLAIN,
+  PLAIN, // water
+  { density: 1.25, damping: 6, spring: 1 }, // honey: heavy and syrupy
+  PLAIN, PLAIN, PLAIN, PLAIN, PLAIN, PLAIN, PLAIN, PLAIN,
+];
