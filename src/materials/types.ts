@@ -8,7 +8,7 @@ export interface Surface {
   normal: Node;
   /** 0 in the middle of the blob, 1 at its edge. */
   edge: Node;
-  /** Place on the blob: (0, 0) is the middle, length 1 is the edge. */
+  /** Place on the blob: (0, 0) is the middle, length 1 is the edge of a round blob. */
   local: Node;
   /** 1 in the middle, 0 at the edge. */
   thickness: Node;

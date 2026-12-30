@@ -4,13 +4,15 @@ import { createWorld, type World } from '../physics/world';
 import { hitsPile, loadedBody } from './launcher';
 import { fuse, Melt, meltHurry, meltSeconds, reachForMatches } from './merge';
 import { createRng } from './rng';
+import { mergePoints } from './score';
 import { TOP_TIER, pickTier } from './tiers';
 
 export type GameEvent =
   | { type: 'shoot'; body: Body }
   | { type: 'impact'; body: Body; x: number; y: number; speed: number }
   /** `to` is 0 and `body` is null when two top blobs vanish. */
-  | { type: 'merge'; from: number; to: number; body: Body | null; x: number; y: number; chain: number };
+  | { type: 'merge'; from: number; to: number; body: Body | null; x: number; y: number; chain: number; points: number }
+  | { type: 'over' };
 
 export interface Game {
   world: World;
@@ -21,6 +23,10 @@ export interface Game {
   angle: number;
   /** 0 just after a shot, 1 when ready. */
   readiness: number;
+  score: number;
+  /** 0 is safe. Grows to 1 while a landed blob stays above the line. At 1 the run ends. */
+  danger: number;
+  over: boolean;
   /** How far we are between two physics steps, from 0 to 1. For smooth drawing. */
   blend: number;
   aim(angle: number): void;
@@ -45,6 +51,9 @@ export function createGame(seed: number): Game {
   let melts: Melt[] = [];
   /** Merged blobs that can still continue a chain. */
   let chains = new Map<number, { count: number; left: number }>();
+
+  /** Seconds each landed blob has been above the line. */
+  const above = new Map<number, number>();
 
   const landShots = (): void => {
     flying = flying.filter(({ body, invMass }) => {
@@ -81,8 +90,29 @@ export function createGame(seed: number): Game {
         melts.push(new Melt(body, meltHurry(a, b)));
         chains.set(body.id, { count: chain, left: meltSeconds(body.radius) + config.chainTime });
       }
-      events.push({ type: 'merge', from: a.tier, to: top ? 0 : a.tier + 1, body, x, y, chain });
+      const to = top ? 0 : a.tier + 1, points = mergePoints(to, chain);
+      above.delete(a.id);
+      above.delete(b.id);
+      if (!game.over) game.score += points;
+      events.push({ type: 'merge', from: a.tier, to, body, x, y, chain, points });
     }
+  };
+
+  /** The run ends when a landed blob stays above the line without a break. Flying blobs do not count. */
+  const watchLine = (dt: number): void => {
+    let longest = 0;
+    for (const b of game.world.bodies) {
+      let top = -Infinity;
+      if (b.touched) for (let k = 1; k < 2 * b.n; k += 2) if (b.pos[k] > top) top = b.pos[k];
+      if (top <= config.lineY) { above.delete(b.id); continue; }
+      const seconds = (above.get(b.id) ?? 0) + dt;
+      above.set(b.id, seconds);
+      longest = Math.max(longest, seconds);
+    }
+    game.danger = Math.max(0, Math.min(1, (longest - config.warnAfter) / (config.loseAfter - config.warnAfter)));
+    if (longest < config.loseAfter) return;
+    game.over = true;
+    events.push({ type: 'over' });
   };
 
   const advanceMelts = (dt: number): void => {
@@ -96,10 +126,13 @@ export function createGame(seed: number): Game {
     next: pickTier(random),
     angle: 0,
     readiness: 1,
+    score: 0,
+    danger: 0,
+    over: false,
     blend: 1,
     aim(angle) { game.angle = Math.max(-config.maxAngle, Math.min(config.maxAngle, angle)); },
     shoot() {
-      if (game.readiness < 1) return false;
+      if (game.over || game.readiness < 1) return false;
       const body = loadedBody(game.current, game.angle);
       if (hitsPile(body, game.world)) return false;
       flying.push({ body, invMass: body.invMass });
@@ -123,6 +156,7 @@ export function createGame(seed: number): Game {
         game.world.step();
         landShots();
         if (!game.world.asleep) { reportImpacts(); mergeMatches(); }
+        if (!game.over) watchLine(step);
         time -= step;
       }
       game.blend = Math.max(0, time / step);
@@ -136,6 +170,9 @@ export function createGame(seed: number): Game {
       game.current = pickTier(random);
       game.next = pickTier(random);
       game.readiness = 1;
+      game.score = game.danger = 0;
+      game.over = false;
+      above.clear();
       time = 0;
       events = [];
       flying = [];

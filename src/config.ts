@@ -1,8 +1,8 @@
 /** Every number that affects feel. The slider panel edits this object live. */
 export const config = {
   // World (units; the smallest blob has radius 0.5)
-  halfWidth: 5,
-  lineY: 12,
+  halfWidth: 4.2,
+  lineY: 9,
   stepsPerSecond: 60,
   substeps: 8,
   maxSpeed: 60,
@@ -51,8 +51,12 @@ export const config = {
   /** A merge this many seconds after the last one counts as a chain. */
   chainTime: 1.2,
 
+  // Losing: seconds a landed blob may stay above the line
+  warnAfter: 1,
+  loseAfter: 3,
+
   // Launcher
-  launcherY: 13.6,
+  launcherY: 10.6,
   maxAngle: (80 * Math.PI) / 180,
   shotSpeed: 24.5,
   /** How heavy a blob is while flying in, compared with its normal weight. */
@@ -69,13 +73,17 @@ export interface Movement {
   spring: number;
 }
 
-const PLAIN: Movement = { density: 1, damping: 1, spring: 1 };
-
-/** How each tier's material moves. Index 0 is unused. Tiers without a material of their own share PLAIN. */
+/** How each tier's material moves. Index 0 is unused. */
 export const MOVEMENT: Movement[] = [
-  PLAIN,
-  PLAIN, // water
+  { density: 1, damping: 1, spring: 1 },
+  { density: 1, damping: 1, spring: 1 }, // water
   { density: 1.25, damping: 6, spring: 1 }, // honey: heavy and syrupy
   { density: 1.4, damping: 0.9, spring: 1.5 }, // liquid metal: dense, tight and quick
-  PLAIN, PLAIN, PLAIN, PLAIN, PLAIN, PLAIN, PLAIN,
+  { density: 1.3, damping: 2.2, spring: 1.3 }, // jade: firm, like a polished stone
+  { density: 1.1, damping: 1.4, spring: 1.2 }, // pearl: smooth and a little springy
+  { density: 1, damping: 2.4, spring: 0.95 }, // ink: soft and lazy
+  { density: 1.15, damping: 1.2, spring: 1.25 }, // opal: lively
+  { density: 1.3, damping: 3, spring: 1 }, // lava: thick
+  { density: 1, damping: 1, spring: 1.1 }, // storm: light and restless
+  { density: 1, damping: 1.6, spring: 1 }, // aurora: calm
 ];

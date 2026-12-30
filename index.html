@@ -4,13 +4,23 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Meld</title>
-    <link rel="icon" href="data:," />
+    <meta name="description" content="Shoot soft blobs of water, honey and liquid metal. Matching ones melt together into something rarer." />
+    <meta name="theme-color" content="#0b0d1f" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Meld" />
+    <meta property="og:description" content="Soft blobs of living material that melt into each other. Free, in your browser." />
+    <meta property="og:url" content="SITE_URL/" />
+    <meta property="og:image" content="SITE_URL/preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <style>
-      html, body { margin: 0; height: 100%; background: #12141a; overflow: hidden; overscroll-behavior: none; }
+      html, body { margin: 0; height: 100%; background: #0b0d1f; overflow: hidden; overscroll-behavior: none; }
       canvas { display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
       #message { position: fixed; inset: 0; display: grid; place-items: center; padding: 2rem; text-align: center; color: #cfd4e0; font: 1.1rem/1.5 system-ui, sans-serif; }
       #message[hidden] { display: none; }
-      #mode { position: fixed; left: 8px; bottom: 8px; color: #6b7285; font: 12px/1.3 ui-monospace, monospace; pointer-events: none; white-space: pre; }
+      #mode { position: fixed; left: 8px; bottom: 8px; color: #4a5473; font: 12px/1.3 ui-monospace, monospace; pointer-events: none; white-space: pre; }
     </style>
   </head>
   <body>

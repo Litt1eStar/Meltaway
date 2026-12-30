@@ -35,7 +35,7 @@ export class BlobMesh {
     this.mesh = new THREE.Mesh(geometry, materialFor(body.tier));
     const shadow = new THREE.Mesh(geometry, shadowFor(body.tier));
     shadow.position.z = -3;
-    this.mesh.userData = shadow.userData = { radius: body.radius, impact: 0, melt: 1, seed: (body.id * 0.618) % 1 };
+    this.mesh.userData = shadow.userData = { radius: body.radius, centre: new THREE.Vector2(), impact: 0, melt: 1, seed: (body.id * 0.618) % 1 };
     this.mesh.frustumCulled = shadow.frustumCulled = false;
     this.group.add(shadow, this.mesh);
   }
@@ -79,6 +79,7 @@ export class BlobMesh {
     }
     out[k] = cx / n;
     out[k + 1] = cy / n;
+    data.centre.set(cx / n, cy / n);
     this.position.needsUpdate = true;
     this.updateTilt();
   }

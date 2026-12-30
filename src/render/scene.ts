@@ -1,11 +1,14 @@
 import * as THREE from 'three/webgpu';
-import { abs, exp, float, fract, length, max, min, mix, positionWorld, smoothstep, vec2, vec3 } from 'three/tsl';
+import { abs, exp, float, fract, length, max, min, mix, positionWorld, sin, smoothstep, time, uniform, vec2, vec3 } from 'three/tsl';
 import { config } from '../config';
 import { toScreen } from '../materials';
 import { backdrop } from '../materials/light';
 import type { Node } from '../materials/types';
 
 const WALL = 0.17;
+
+/** 0 is safe, 1 is lost. Makes the line and the top of the container glow. */
+export const danger = uniform(0);
 
 /** Distance to a box with round corners. Negative inside. */
 const roundBox = (p: Node, x: number, y: number, w: number, h: number, round: number): Node => {
@@ -44,6 +47,10 @@ export function createSet(): THREE.Mesh {
   const dash = smoothstep(0.16, 0.1, abs(fract(at.x.mul(2)).sub(0.5)));
   const line = smoothstep(0.03, 0.008, abs(at.y.sub(config.lineY))).mul(dash).mul(smoothstep(w, w - 1.5, abs(at.x)));
   c = c.add(vec3(0.9, 0.6, 0.5).mul(line).mul(0.3));
+  // Warning: the line heats up and its light spreads, breathing slowly.
+  const alarm = smoothstep(0, 0.25, danger).mul(danger.mul(0.6).add(0.4)).mul(sin(time.mul(7)).mul(0.22).add(0.78));
+  const spread = exp(abs(at.y.sub(config.lineY)).mul(-1.1)).mul(0.42).add(exp(abs(at.y.sub(config.lineY)).mul(-14)).mul(0.9));
+  c = c.add(vec3(1, 0.2, 0.07).mul(spread).mul(alarm).mul(max(inside, glass)));
 
   const material = new THREE.MeshBasicNodeMaterial();
   material.colorNode = toScreen(c);

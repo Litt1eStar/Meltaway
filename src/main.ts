@@ -7,6 +7,9 @@ import { LauncherView } from './render/launcherView';
 import { createQualityGuard, createStage } from './render/renderer';
 import { prepareMaterials } from './render/prepare';
 import { createSet } from './render/scene';
+import { Sound } from './audio/sound';
+import { Hud, memory } from './ui/hud';
+import type { Fluid } from './particles/fluid';
 
 async function start(): Promise<void> {
   const params = new URLSearchParams(location.search);
@@ -26,6 +29,31 @@ async function start(): Promise<void> {
     shoot: () => { game.shoot(); },
   });
 
+  // Ultra needs WebGPU and a computer. The code is only downloaded when it is used.
+  const canUltra = stage.mode === 'WebGPU' && matchMedia('(pointer: fine)').matches;
+  let fluid: Fluid | null = null;
+  const setUltra = async (on: boolean): Promise<void> => {
+    if (on && !fluid) {
+      const { Fluid } = await import('./particles/fluid');
+      fluid = new Fluid(stage.renderer);
+      stage.scene.add(fluid.mesh);
+    }
+    stage.setQuality(on ? 'ultra' : 'standard');
+  };
+  const wantsUltra = canUltra && memory.get('ultra') !== '0' && !params.has('speedtest');
+  if (wantsUltra) await setUltra(true);
+
+  const sound = new Sound();
+  const hud = new Hud(stage, game, {
+    restart() {
+      feedback.dissolve(game.world.bodies);
+      sound.restart();
+      game.reset(Date.now());
+    },
+    mute: (off) => sound.mute(off),
+    ultra: canUltra ? { on: wantsUltra, set: (on) => { void setUltra(on); } } : undefined,
+  });
+
   let guardQuality = createQualityGuard(stage);
 
   let playback = { speed: 1 };
@@ -42,7 +70,7 @@ async function start(): Promise<void> {
       report = panel.showSpeed(stage);
     }
     const put = (tier: number, x: number, y: number): void => panel.put(game, tier, x, y);
-    Object.assign(window, { game, launcher, pointer, stage, playback, put, particles, feedback });
+    Object.assign(window, { game, launcher, pointer, stage, playback, put, particles, feedback, hud, sound, get fluid() { return fluid; } });
   }
 
   let before = performance.now();
@@ -55,9 +83,14 @@ async function start(): Promise<void> {
     const dt = realTime * feedback.timeSpeed;
     const events = game.update(dt, realTime);
     blobs.update(game.world.bodies, game.blend, dt);
+    feedback.fluid = stage.quality === 'ultra' ? fluid : null;
     feedback.react(events, game.world.bodies);
-    feedback.update(realTime);
+    feedback.update(game, realTime);
+    sound.react(events, game.over ? 0 : game.danger);
+    hud.react(events);
+    hud.update();
     particles.update(dt);
+    fluid?.update(game.world.bodies, dt);
     launcher.update(game, pointer.aiming || params.has('speedtest'), realTime);
     const work = performance.now() - now;
     stage.renderer.render(stage.scene, stage.camera);

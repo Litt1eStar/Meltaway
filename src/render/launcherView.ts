@@ -20,6 +20,10 @@ export class LauncherView {
   private loadedTier = 0;
   private seen = '';
   /** How far the loaded blob is stretched along the aim, and how fast that changes. */
+  /** Small picture of the blob after this one. */
+  private waiting: BlobMesh | null = null;
+  private waitingTier = 0;
+  private pop = 1;
   private stretch = 0;
   private stretchSpeed = 0;
   private lastReadiness = 1;
@@ -69,6 +73,20 @@ export class LauncherView {
     if (game.readiness < this.lastReadiness) this.stretchSpeed = -5;
     this.lastReadiness = game.readiness;
     this.pull(game.angle, aiming ? 0.13 : 0, dt);
+
+    if (game.next !== this.waitingTier) {
+      if (this.waiting) { this.group.remove(this.waiting.group); this.waiting.dispose(); }
+      this.waitingTier = game.next;
+      const small = createBody(game.next, 0, 0, TIER_RADIUS[game.next]);
+      this.waiting = new BlobMesh(small);
+      this.waiting.group.position.set(config.halfWidth - 0.75, config.launcherY + 0.5, 0);
+      this.group.add(this.waiting.group);
+      this.pop = 0;
+    }
+    this.pop = Math.min(1, this.pop + dt / 0.3);
+    this.waiting!.update(1, dt);
+    this.waiting!.group.scale.setScalar(Math.max(0.001, (0.36 / Math.sqrt(TIER_RADIUS[game.next])) * (1 + 2.7 * (this.pop - 1) ** 3 + 1.7 * (this.pop - 1) ** 2)));
+    this.group.visible = !game.over;
 
     // The next blob pops in while reloading, slightly too big and then right.
     const t = game.readiness;

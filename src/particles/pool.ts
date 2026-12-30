@@ -23,8 +23,13 @@ const SPLASH: Splash[] = [
   { color: [0.12, 0.5, 0.75], amount: 1, size: 0.1, speed: 1.1, drag: 0.6, bounce: 0.15 }, // water: many fast droplets
   { color: [0.95, 0.46, 0.05], amount: 0.45, size: 0.17, speed: 0.6, drag: 3, bounce: 0 }, // honey: few thick drops
   { color: [0.5, 0.56, 0.66], amount: 0.6, size: 0.12, speed: 0.95, drag: 0.2, bounce: 0.6 }, // metal: beads that bounce
-  jelly(0.05, 0.4, 0.17), jelly(0.8, 0.72, 0.6), jelly(0.1, 0.12, 0.55), jelly(0.78, 0.33, 0.56),
-  jelly(0.9, 0.16, 0.04), jelly(0.32, 0.13, 0.85), jelly(0.05, 0.7, 0.52),
+  jelly(0.12, 0.5, 0.26), // jade
+  jelly(0.85, 0.7, 0.72), // pearl
+  jelly(0.2, 0.1, 0.62), // ink
+  jelly(0.6, 0.66, 0.85), // opal
+  { color: [1.6, 0.36, 0.04], amount: 0.9, size: 0.1, speed: 1, drag: 1, bounce: 0.35 }, // lava: glowing sparks
+  jelly(0.45, 0.56, 0.9), // storm
+  jelly(0.12, 0.95, 0.62), // aurora
 ];
 
 const between = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -48,6 +53,7 @@ export class ParticlePool {
   readonly glow = new Uint8Array(MAX_PARTICLES);
 
   colorOf(i: number): [number, number, number] { return SPLASH[this.tier[i]].color; }
+  static color(tier: number): readonly [number, number, number] { return SPLASH[tier].color; }
 
   /** Drops from a hit at (x, y). (nx, ny) points away from the surface that was hit. */
   splash(tier: number, x: number, y: number, nx: number, ny: number, speed: number): void {

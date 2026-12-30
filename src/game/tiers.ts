@@ -3,7 +3,7 @@ export const TIER_RADIUS = [0, 0.5, 0.63, 0.79, 1.0, 1.26, 1.59, 2.0, 2.52, 3.18
 export const TOP_TIER = 10;
 
 /** How often each tier is loaded into the launcher, starting at tier 1. */
-const LOAD_WEIGHTS = [4, 3, 2, 1];
+export const LOAD_WEIGHTS = [4, 3, 2, 1];
 
 export function pickTier(random: () => number): number {
   let roll = random() * LOAD_WEIGHTS.reduce((a, b) => a + b);

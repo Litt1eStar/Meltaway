@@ -1,8 +1,11 @@
-import type { GameEvent } from '../game/game';
-import type { ParticlePool } from '../particles/pool';
+import type { Game, GameEvent } from '../game/game';
+import { brightness } from '../materials';
+import type { Fluid } from '../particles/fluid';
+import { ParticlePool } from '../particles/pool';
 import { centroid, type Body } from '../physics/body';
 import type { BlobLayer } from './blobMesh';
 import type { Stage } from './renderer';
+import { danger } from './scene';
 
 /** Merges into this tier or higher move the camera, and into this tier or higher also slow time down. */
 const CAMERA_TIER = 6, SLOW_TIER = 8;
@@ -11,6 +14,8 @@ const CAMERA_TIER = 6, SLOW_TIER = 8;
 export class Feedback {
   /** Below 1 during slow motion. */
   timeSpeed = 1;
+  /** Only on the Ultra level. */
+  fluid: Fluid | null = null;
   private slowLeft = 0;
   private zoom = 0;
   private zoomSpeed = 0;
@@ -28,10 +33,12 @@ export class Feedback {
         this.blobs.hit(e.body, e.speed);
         const c = centroid(e.body), x = c.x - e.x, y = c.y - e.y, far = Math.hypot(x, y) || 1;
         this.drops.splash(e.body.tier, e.x, e.y, x / far, y / far, e.speed);
+        if (e.speed > 8) this.fluid?.spray(e.x, e.y, 0.12, 2.5 + e.speed * 0.32, (e.speed - 6) * 22, ParticlePool.color(e.body.tier), x / far, y / far);
       } else if (e.type === 'merge') {
         // Two top blobs vanish with the biggest show of all.
         const tier = e.to || e.from + 1, look = e.to || e.from;
         this.drops.burst(look, e.x, e.y, e.body?.radius ?? 4);
+        this.fluid?.spray(e.x, e.y, (e.body?.radius ?? 4) * 0.95, 2.5 + tier * 0.75, 60 + tier * tier * 26, ParticlePool.color(look));
         this.blobs.ripple(bodies, e.x, e.y, Math.min(0.9, 0.25 + tier * 0.07));
         if (this.calm.matches) continue;
         if (tier >= CAMERA_TIER) {
@@ -43,7 +50,15 @@ export class Feedback {
     }
   }
 
-  update(dt: number): void {
+  /** Before a restart: every blob bursts into drops. */
+  dissolve(bodies: Body[]): void {
+    for (const b of bodies) { const c = centroid(b); this.drops.burst(b.tier, c.x, c.y, b.radius * 0.8); }
+  }
+
+  update(game: Game, dt: number): void {
+    // The warning fades in and out smoothly. Game over dims the world.
+    danger.value += ((game.over ? 0 : game.danger) - danger.value) * Math.min(1, dt * 8);
+    brightness.value += ((game.over ? 0.16 : 1) - brightness.value) * Math.min(1, dt * (game.over ? 2.5 : 9));
     this.slowLeft = Math.max(0, this.slowLeft - dt);
     // Slow down at once, speed up again gently.
     const goal = this.slowLeft > 0 ? 0.3 : 1;
