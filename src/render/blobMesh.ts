@@ -6,13 +6,16 @@ const SMOOTH = 4;
 
 const material = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
 
-/** Greys, so we judge the squish and nothing else. */
-const shade = (tier: number): number => 0.3 + 0.06 * tier;
+/** Plain stand-in colours for the ten materials. Phase 4 replaces them. */
+const COLORS = [0, 0x5fb4e8, 0xe8a33a, 0xa9b1bd, 0x3fa66f, 0xe9dcc9, 0x4a4fa8, 0xe39ac4, 0xe5532d, 0x8a55d6, 0x35d0b5]
+  .map((hex) => new THREE.Color(hex));
 
 export class BlobMesh {
   readonly mesh: THREE.Mesh;
   private readonly position: THREE.BufferAttribute;
   private readonly smooth: Float32Array;
+  private readonly color: THREE.BufferAttribute;
+  private shown = -1;
 
   constructor(private readonly body: Body) {
     const count = body.n * SMOOTH;
@@ -20,16 +23,13 @@ export class BlobMesh {
     this.position = new THREE.BufferAttribute(new Float32Array(3 * (count + 1)), 3);
     this.position.setUsage(THREE.DynamicDrawUsage);
 
-    const colors = new Float32Array(3 * (count + 1));
+    this.color = new THREE.BufferAttribute(new Float32Array(3 * (count + 1)), 3);
     const index: number[] = [];
-    const s = shade(body.tier);
-    colors.fill(s * 0.62);
-    colors.fill(s * 1.15, 3 * count);
     for (let i = 0; i < count; i++) index.push(count, i, (i + 1) % count);
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', this.position);
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('color', this.color);
     geometry.setIndex(index);
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.frustumCulled = false;
@@ -37,6 +37,7 @@ export class BlobMesh {
 
   /** Redraw the outline. `blend` is the position between the last two physics steps. */
   update(blend: number): void {
+    this.paint();
     const { n, pos, last } = this.body, p = this.smooth, out = this.position.array;
     let cx = 0, cy = 0;
     for (let i = 0; i < n; i++) {
@@ -58,6 +59,21 @@ export class BlobMesh {
     out[k] = cx / n;
     out[k + 1] = cy / n;
     this.position.needsUpdate = true;
+  }
+
+  /** While melting, fade from the parents' colour to the new one. */
+  private paint(): void {
+    const { tier, melt } = this.body;
+    if (melt === this.shown) return;
+    this.shown = melt;
+    const c = COLORS[tier].clone();
+    if (melt < 1) c.lerp(COLORS[tier - 1], 1 - melt);
+    const last = this.color.count - 1;
+    for (let i = 0; i <= last; i++) {
+      const s = i === last ? 1.15 : 0.6;
+      this.color.setXYZ(i, c.r * s, c.g * s, c.b * s);
+    }
+    this.color.needsUpdate = true;
   }
 
   dispose(): void { this.mesh.geometry.dispose(); }

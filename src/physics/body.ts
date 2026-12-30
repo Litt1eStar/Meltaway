@@ -17,6 +17,8 @@ export interface Body {
   invMass: number;
   /** Has hit the floor or another blob. */
   touched: boolean;
+  /** 0 when two blobs have just fused, 1 when the new blob is finished. */
+  melt: number;
   /** Last good centre, used for recovery. */
   safeX: number;
   safeY: number;
@@ -42,7 +44,7 @@ export function createBody(tier: number, x: number, y: number, radius: number, d
   const restArea = polygonArea(rest, n);
   return {
     id: nextId++, tier, radius, n, pos, prev: pos.slice(), last: pos.slice(), vel: new Float32Array(2 * n),
-    rest, restArea, invMass: n / (density * restArea), touched: false, safeX: x, safeY: y,
+    rest, restArea, invMass: n / (density * restArea), touched: false, melt: 1, safeX: x, safeY: y,
   };
 }
 

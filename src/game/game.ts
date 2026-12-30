@@ -2,12 +2,15 @@ import { config } from '../config';
 import type { Body } from '../physics/body';
 import { createWorld, type World } from '../physics/world';
 import { hitsPile, loadedBody } from './launcher';
+import { fuse, Melt, meltHurry, meltSeconds, reachForMatches } from './merge';
 import { createRng } from './rng';
-import { pickTier } from './tiers';
+import { TOP_TIER, pickTier } from './tiers';
 
 export type GameEvent =
   | { type: 'shoot'; body: Body }
-  | { type: 'impact'; body: Body; x: number; y: number; speed: number };
+  | { type: 'impact'; body: Body; x: number; y: number; speed: number }
+  /** `to` is 0 and `body` is null when two top blobs vanish. */
+  | { type: 'merge'; from: number; to: number; body: Body | null; x: number; y: number; chain: number };
 
 export interface Game {
   world: World;
@@ -38,6 +41,9 @@ export function createGame(seed: number): Game {
   let events: GameEvent[] = [];
   let flying: { body: Body; invMass: number }[] = [];
   let touching = new Set<string>();
+  let melts: Melt[] = [];
+  /** Merged blobs that can still continue a chain. */
+  let chains = new Map<number, { count: number; left: number }>();
 
   const landShots = (): void => {
     flying = flying.filter(({ body, invMass }) => {
@@ -56,6 +62,31 @@ export function createGame(seed: number): Game {
       }
     }
     touching = now;
+  };
+
+  const mergeMatches = (): void => {
+    if (!config.merging) return;
+    const { world } = game, used = new Set<Body>();
+    // Copy: adding and removing blobs must not disturb the list we read.
+    for (const { a, b, x, y } of [...world.contacts]) {
+      if (!b || a.tier !== b.tier || a.melt < 1 || b.melt < 1 || used.has(a) || used.has(b)) continue;
+      used.add(a).add(b);
+      const chain = 1 + Math.max(chains.get(a.id)?.count ?? 0, chains.get(b.id)?.count ?? 0);
+      world.remove(a.id);
+      world.remove(b.id);
+      const top = a.tier === TOP_TIER, body = top ? null : fuse(a, b);
+      if (body) {
+        world.add(body);
+        melts.push(new Melt(body, meltHurry(a, b)));
+        chains.set(body.id, { count: chain, left: meltSeconds(body.radius) + config.chainTime });
+      }
+      events.push({ type: 'merge', from: a.tier, to: top ? 0 : a.tier + 1, body, x, y, chain });
+    }
+  };
+
+  const advanceMelts = (dt: number): void => {
+    melts = melts.filter((m) => !m.advance(dt));
+    for (const [id, c] of chains) if ((c.left -= dt) <= 0) chains.delete(id);
   };
 
   const game: Game = {
@@ -86,9 +117,11 @@ export function createGame(seed: number): Game {
       // After a long pause, skip time instead of trying to catch up.
       time = Math.min(time + dt, 4 * step);
       while (time >= step - 1e-9) {
+        advanceMelts(step);
+        if (!game.world.asleep && config.merging) reachForMatches(game.world, step);
         game.world.step();
         landShots();
-        if (!game.world.asleep) reportImpacts();
+        if (!game.world.asleep) { reportImpacts(); mergeMatches(); }
         time -= step;
       }
       game.blend = Math.max(0, time / step);
@@ -106,6 +139,8 @@ export function createGame(seed: number): Game {
       events = [];
       flying = [];
       touching.clear();
+      melts = [];
+      chains = new Map();
     },
   };
   return game;

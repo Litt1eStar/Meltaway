@@ -81,7 +81,7 @@ export function keepShape(b: Body, h: number): void {
     pos[2 * i + 1] += (cy + sin * rx + cos * ry - pos[2 * i + 1]) * shape;
   }
 
-  smoothWrinkles(b, cos, sin, springStep(config.wrinkleHz, h));
+  smoothWrinkles(b, cos, sin, springStep(b.melt < 1 ? Math.max(config.wrinkleHz, config.meltSmoothHz) : config.wrinkleHz, h));
 
   // The area stays the same, which makes a squeezed blob bulge.
   let grad = 0;

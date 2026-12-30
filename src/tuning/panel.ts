@@ -23,6 +23,14 @@ export function openPanel(game: Game): void {
   contact.add(config, 'contactDamping', 0, 6, 0.1).name('pile drag');
   contact.add(config, 'settleDamping', 0, 30, 0.5).name('settling');
 
+  const merge = gui.addFolder('Merging');
+  merge.add(config, 'merging').name('merging on');
+  merge.add(config, 'meltTime', 0.1, 1.5, 0.05).name('melt time');
+  merge.add(config, 'neckSize', 0.1, 0.9, 0.05).name('neck width');
+  merge.add(config, 'meltSmoothHz', 0, 70, 1).name('melt smoothness');
+  merge.add(config, 'reachGap', 0, 1.5, 0.05).name('reach distance');
+  merge.add(config, 'reachPull', 0, 80, 1).name('reach strength');
+
   const shot = gui.addFolder('Shot');
   shot.add(config, 'gravity', 5, 50, 0.5);
   shot.add(config, 'shotSpeed', 5, 40, 0.5).name('shot power');
@@ -31,6 +39,7 @@ export function openPanel(game: Game): void {
 
   const tools = gui.addFolder('Tools');
   tools.add(playback, 'speed', 0.05, 1, 0.05).name('game speed');
+  const pick = { tier: 5 };
   const actions = {
     clear: () => game.reset(Date.now()),
     fill: () => {
@@ -40,6 +49,7 @@ export function openPanel(game: Game): void {
         game.world.add(createBody(tier, -3.6 + (i % 4) * 2.4 + 0.13 * (i % 3), 2 + Math.floor(i / 4) * 2.7, TIER_RADIUS[tier]));
       }
     },
+    load: () => { game.current = pick.tier; },
     copy: () => {
       const changed = Object.fromEntries(Object.entries(config).filter(([k, v]) => start[k as keyof typeof start] !== v));
       void navigator.clipboard.writeText(JSON.stringify(changed, null, 2));
@@ -48,10 +58,17 @@ export function openPanel(game: Game): void {
   };
   tools.add(actions, 'clear').name('Empty the container');
   tools.add(actions, 'fill').name('Fill with 30 blobs');
+  tools.add(pick, 'tier', 1, 10, 1).name('any size');
+  tools.add(actions, 'load').name('Load that size');
   tools.add(actions, 'copy').name('Copy changed settings');
   tools.add(actions, 'defaults').name('Back to defaults');
   if (window.innerWidth < 700) gui.close();
 }
+
+/** Add a blob anywhere. For the browser console and test scripts. */
+export const put = (game: Game, tier: number, x: number, y: number): void => {
+  game.world.add(createBody(tier, x, y, TIER_RADIUS[tier]));
+};
 
 /** Small corner label with the graphics mode and speed. */
 export function showSpeed(mode: string): (work: number, gap: number) => void {

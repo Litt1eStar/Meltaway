@@ -27,7 +27,8 @@ async function start(): Promise<void> {
     playback = panel.playback;
     panel.openPanel(game);
     report = panel.showSpeed(stage.mode);
-    Object.assign(window, { game, launcher, pointer, stage });
+    const put = (tier: number, x: number, y: number): void => panel.put(game, tier, x, y);
+    Object.assign(window, { game, launcher, pointer, stage, playback, put });
   }
 
   let before = performance.now();
