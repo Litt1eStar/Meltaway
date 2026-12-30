@@ -42,15 +42,26 @@ const STREAK = 2.4;
 /** All stored sounds, a few versions of each so nothing repeats exactly. */
 export interface Baked { squish: AudioBuffer[][]; slap: AudioBuffer[][]; plip: AudioBuffer[]; boom: AudioBuffer[] }
 const SIZES = [0, 0.3, 0.6, 1], VERSIONS = [1, 2, 3];
+const RATE = 44100;
+const RECIPES: (() => Float32Array)[] = [
+  ...SIZES.flatMap((size, i) => VERSIONS.map((v) => () => bake.squish(RATE, size, 100 * i + v))),
+  ...SIZES.flatMap((size, i) => VERSIONS.map((v) => () => bake.slap(RATE, size, 500 + 100 * i + v))),
+  ...VERSIONS.map((v) => () => bake.plip(RATE, 900 + v)),
+  ...[0, 0.5, 1].map((size) => () => bake.boom(RATE, size)),
+];
+const ready: Float32Array[] = [];
+/** Calculate one sound at a time between frames, so the first tap does not freeze the game. */
+export function bakeAhead(): void {
+  if (ready.length === RECIPES.length) return;
+  ready.push(RECIPES[ready.length]());
+  setTimeout(bakeAhead, 30);
+}
 export function bakeAll(ctx: BaseAudioContext): Baked {
-  const rate = ctx.sampleRate;
-  const store = (data: Float32Array): AudioBuffer => { const b = ctx.createBuffer(1, data.length, rate); b.getChannelData(0).set(data); return b; };
-  return {
-    squish: SIZES.map((size, i) => VERSIONS.map((v) => store(bake.squish(rate, size, 100 * i + v)))),
-    slap: SIZES.map((size, i) => VERSIONS.map((v) => store(bake.slap(rate, size, 500 + 100 * i + v)))),
-    plip: VERSIONS.map((v) => store(bake.plip(rate, 900 + v))),
-    boom: [0, 0.5, 1].map((size) => store(bake.boom(rate, size))),
-  };
+  while (ready.length < RECIPES.length) ready.push(RECIPES[ready.length]());
+  const all = ready.map((data) => { const b = ctx.createBuffer(1, data.length, RATE); b.getChannelData(0).set(data); return b; });
+  const n = VERSIONS.length, group = (from: number): AudioBuffer[][] => SIZES.map((_, i) => all.slice(from + i * n, from + (i + 1) * n));
+  const slaps = SIZES.length * n;
+  return { squish: group(0), slap: group(slaps), plip: all.slice(2 * slaps, 2 * slaps + n), boom: all.slice(2 * slaps + n) };
 }
 
 const any = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
@@ -102,6 +113,7 @@ export class Sound {
   private lastMerge = -9;
 
   constructor() {
+    bakeAhead();
     const wake = (): void => {
       if (this.muted) return;
       if (!this.ctx) {
