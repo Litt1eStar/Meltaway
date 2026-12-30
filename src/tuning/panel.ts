@@ -72,7 +72,7 @@ export function openPanel(game: Game): void {
   tools.add(actions, 'load').name('Load that size');
   tools.add(actions, 'copy').name('Copy changed settings');
   tools.add(actions, 'defaults').name('Back to defaults');
-  if (window.innerWidth < 700) gui.close();
+  gui.close(); // open, it covers the buttons in the corner
 }
 
 /** Add a blob anywhere. For the browser console and test scripts. */

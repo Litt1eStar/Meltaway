@@ -36,6 +36,7 @@ export class Hud {
   private readonly hint = make(this.root, 'div', 'hint');
   private readonly end = make(this.root, 'button', 'end') as HTMLButtonElement;
   private readonly pops: HTMLElement[] = [];
+  private ultraButton: HTMLElement | null = null;
   private pop = 0;
   private shown = -1;
   private bestScore = Number(memory.get('best')) || 0;
@@ -47,21 +48,22 @@ export class Hud {
     for (let i = 0; i < 6; i++) this.pops.push(make(this.root, 'div', 'pop'));
 
     const buttons = make(this.root, 'div', 'buttons');
-    const toggle = (icon: string, label: string, on: boolean, change: (on: boolean) => void): void => {
+    const toggle = (icon: string, label: string, on: boolean, change: (on: boolean) => void): HTMLElement => {
       const b = make(buttons, 'button', 'toggle');
       b.innerHTML = icon;
       b.setAttribute('aria-label', label);
       b.title = label;
       b.setAttribute('aria-pressed', String(on));
       b.addEventListener('click', () => {
-        on = !on;
-        b.setAttribute('aria-pressed', String(on));
-        change(on);
+        const now = b.getAttribute('aria-pressed') !== 'true';
+        b.setAttribute('aria-pressed', String(now));
+        change(now);
       });
+      return b;
     };
     if (options.ultra) {
       const { on, set } = options.ultra;
-      toggle(SPARK, 'Ultra effects', on, (v) => { memory.set('ultra', v ? '1' : '0'); set(v); });
+      this.ultraButton = toggle(SPARK, 'Ultra effects', on, (v) => { memory.set('ultra', v ? '1' : '0'); set(v); });
     }
     const quiet = memory.get('mute') === '1';
     options.mute(quiet);
@@ -90,6 +92,9 @@ export class Hud {
   }
 
   update(): void {
+    // Ultra can also switch itself off when the device is too slow.
+    const ultra = String(this.stage.quality === 'ultra');
+    if (this.ultraButton && this.ultraButton.getAttribute('aria-pressed') !== ultra) this.ultraButton.setAttribute('aria-pressed', ultra);
     const { score } = this.game;
     if (score === this.shown) return;
     // Count up quickly instead of jumping.

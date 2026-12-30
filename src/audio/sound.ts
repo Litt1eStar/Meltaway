@@ -19,7 +19,14 @@ export function mixer(ctx: BaseAudioContext): { input: GainNode; volume: GainNod
   limit.attack.value = 0.002;
   input.connect(limit);
   input.connect(room).connect(wet).connect(limit);
-  limit.connect(volume).connect(ctx.destination);
+  // Soft ceiling: quiet sounds pass unchanged, a big pile-up of sounds bends instead of crackling.
+  const half = ctx.createGain(), ceiling = ctx.createWaveShaper();
+  half.gain.value = 0.5; // the curve covers inputs from -1 to 1, so this gives it room up to 2
+  ceiling.curve = Float32Array.from({ length: 1025 }, (_, i) => {
+    const u = i / 256 - 2, a = Math.abs(u);
+    return a < 0.6 ? u : Math.sign(u) * (0.6 + 0.35 * Math.tanh((a - 0.6) / 0.35));
+  });
+  limit.connect(volume).connect(half).connect(ceiling).connect(ctx.destination);
   volume.gain.value = 0.7;
   return { input, volume };
 }
