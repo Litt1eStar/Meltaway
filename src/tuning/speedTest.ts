@@ -17,6 +17,10 @@ export function startSpeedTest(game: Game, stage: Stage): (work: number, gap: nu
   box.style.cssText = 'position:fixed;left:0;right:0;top:env(safe-area-inset-top);margin:0;padding:12px;background:#000a;color:#fff;font:15px/1.5 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none';
   document.body.appendChild(box);
 
+  // 30 blobs reach above the line. A lost game would stop the test and make the numbers wrong.
+  const { loseAfter } = config;
+  config.loseAfter = Infinity;
+
   const lines: string[] = [];
   let index = -1, time = 0, gaps: number[] = [], works: number[] = [], draws: number[] = [], shots = 0, hidden = false;
 
@@ -32,6 +36,7 @@ export function startSpeedTest(game: Game, stage: Stage): (work: number, gap: nu
 
   const finish = (): void => {
     config.merging = true;
+    config.loseAfter = loseAfter;
     game.reset(Date.now());
     const report = [`${stage.mode}, ${innerWidth}x${innerHeight} at ${devicePixelRatio}x${hidden ? ' (NOT VALID: the page was hidden for a while, please run it again)' : ''}`, ...lines].join('\n');
     box.textContent = `DONE\n${report}`;

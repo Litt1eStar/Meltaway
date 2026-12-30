@@ -132,7 +132,11 @@ export function impact(ctx: Ctx, out: AudioNode, t: number, tier: number, streng
 
 /** One slow heartbeat while the pile is above the line. */
 export function warning(ctx: Ctx, out: AudioNode, t: number, danger: number): void {
-  for (const delay of [0, 0.16]) tone(ctx, out, t, { f: 92, to: 56, glide: 0.12, gain: 0.25 + 0.25 * danger, length: 0.2, delay });
+  for (const delay of [0, 0.16]) {
+    tone(ctx, out, t, { f: 92, to: 56, glide: 0.12, gain: 0.2 + 0.2 * danger, length: 0.2, delay });
+    // Phone speakers cannot play the low part, so they need this one.
+    tone(ctx, out, t, { f: 300, to: 200, glide: 0.12, gain: 0.08 + 0.08 * danger, length: 0.14, delay });
+  }
 }
 
 /** Calm, not a punishment: four notes that sink and fade. */
