@@ -1,6 +1,6 @@
 import { config } from '../config';
 import { centroid, createBody, type Body } from '../physics/body';
-import { boxesTouch, outlineBox, overlaps } from '../physics/contacts';
+import { BOX, boxesTouch, outlineBox, overlaps } from '../physics/contacts';
 import { createWorld, type World } from '../physics/world';
 import type { Game } from './game';
 import { TIER_RADIUS } from './tiers';
@@ -15,7 +15,7 @@ export function loadedBody(tier: number, angle: number): Body {
   return b;
 }
 
-const boxA = new Float32Array(4), boxB = new Float32Array(4);
+const boxA = new Float32Array(BOX), boxB = new Float32Array(BOX);
 
 export function hitsPile(b: Body, world: World): boolean {
   outlineBox(b, boxA);

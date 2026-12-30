@@ -1,17 +1,28 @@
 import { config } from '../config';
 import type { Body } from './body';
 
-/** Outline limits: minX, minY, maxX, maxY. */
+/** Size of the array that `outlineBox` fills. */
+export const BOX = 8;
+
+/** Outline limits: minX, minY, maxX, maxY, then centre x and y, largest radius squared, and the angle of point 0. */
 export function outlineBox(b: Body, out: Float32Array): void {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (let i = 0; i < b.n; i++) {
-    const x = b.pos[2 * i], y = b.pos[2 * i + 1];
+  const { pos, n } = b;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, cx = 0, cy = 0, far = 0;
+  for (let k = 0; k < 2 * n; k += 2) {
+    const x = pos[k], y = pos[k + 1];
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
+    cx += x; cy += y;
+  }
+  cx /= n; cy /= n;
+  for (let k = 0; k < 2 * n; k += 2) {
+    const dx = pos[k] - cx, dy = pos[k + 1] - cy, d = dx * dx + dy * dy;
+    if (d > far) far = d;
   }
   out[0] = minX; out[1] = minY; out[2] = maxX; out[3] = maxY;
+  out[4] = cx; out[5] = cy; out[6] = far; out[7] = Math.atan2(pos[1] - cy, pos[0] - cx);
 }
 
 export const boxesTouch = (a: Float32Array, b: Float32Array): boolean =>
@@ -19,6 +30,17 @@ export const boxesTouch = (a: Float32Array, b: Float32Array): boolean =>
 
 /** The latest overlap found by `pushApart`. */
 export const hit = { x: 0, y: 0, speed: 0, depth: 0 };
+
+const TURN = Math.PI * 2;
+
+function insideOutline(q: Float32Array, n: number, x: number, y: number): boolean {
+  let inside = false;
+  for (let j = 0, o = n - 1; j < n; o = j++) {
+    const ax = q[2 * o], ay = q[2 * o + 1], bx = q[2 * j], by = q[2 * j + 1];
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
 
 /** Push the points of `a` out of `b`. Returns whether any point was inside. */
 function pushPoints(a: Body, b: Body, boxB: Float32Array, h: number, solve: boolean): boolean {
@@ -29,23 +51,42 @@ function pushPoints(a: Body, b: Body, boxB: Float32Array, h: number, solve: bool
     const x = p[k], y = p[k + 1];
     if (x < boxB[0] || x > boxB[2] || y < boxB[1] || y > boxB[3]) continue;
 
-    let inside = false, best = Infinity, bestJ = 0, bestT = 0;
-    for (let j = 0, o = m - 1; j < m; o = j++) {
-      const ax = q[2 * o], ay = q[2 * o + 1], bx = q[2 * j], by = q[2 * j + 1];
-      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
-      const ex = bx - ax, ey = by - ay;
+    const cx = boxB[4], cy = boxB[5], ox = x - cx, oy = y - cy;
+    if (ox * ox + oy * oy > boxB[6]) continue;
+
+    // Outlines are round, so the edge in front of this point can be found by its angle. Start close and walk to it.
+    let e = Math.floor(((Math.atan2(oy, ox) - boxB[7]) / TURN + 2) * m) % m, walked = 0;
+    for (; walked < m; walked++) {
+      const u = 2 * e, v = e + 1 === m ? 0 : u + 2;
+      if ((q[u] - cx) * oy - (q[u + 1] - cy) * ox < 0) e = e === 0 ? m - 1 : e - 1;
+      else if ((q[v] - cx) * oy - (q[v + 1] - cy) * ox > 0) e = e + 1 === m ? 0 : e + 1;
+      else break;
+    }
+    const direct = walked < m;
+    if (direct) {
+      const u = 2 * e, v = e + 1 === m ? 0 : u + 2;
+      if ((q[v] - q[u]) * (y - q[u + 1]) - (q[v + 1] - q[u + 1]) * (x - q[u]) <= 0) continue;
+    } else if (!insideOutline(q, m, x, y)) continue; // a strongly bent outline: check it the slow way
+
+    // The nearest edge is almost always next to the one in front. If it is at the end of the search, look everywhere.
+    let best = Infinity, bestJ = 0, bestT = 0, bestO = 0;
+    const from = direct ? e : 0, half = m >> 1;
+    for (let o = direct ? -2 : -half, end = -o; o <= end; o++) {
+      let start = from + o;
+      if (start < 0) start += m; else if (start >= m) start -= m;
+      const j = start + 1 === m ? 0 : start + 1;
+      const ax = q[2 * start], ay = q[2 * start + 1], ex = q[2 * j] - ax, ey = q[2 * j + 1] - ay;
       let t = ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey + 1e-12);
       t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const dx = ax + ex * t - x, dy = ay + ey * t - y;
-      const d = dx * dx + dy * dy;
-      if (d < best) { best = d; bestJ = j; bestT = t; }
+      const dx = ax + ex * t - x, dy = ay + ey * t - y, d = dx * dx + dy * dy;
+      if (d < best) { best = d; bestJ = j; bestT = t; bestO = o; }
+      if (o === 2 && end === 2 && (bestO === 2 || bestO === -2)) { end = half; o = -half - 1; }
     }
-    if (!inside) continue;
 
     const j0 = 2 * ((bestJ + m - 1) % m), j1 = 2 * bestJ, t = bestT, s = 1 - t;
     // Outward direction of the edge. The outline runs counter-clockwise.
     let nx = q[j1 + 1] - q[j0 + 1], ny = q[j0] - q[j1];
-    const len = Math.hypot(nx, ny);
+    const len = Math.sqrt(nx * nx + ny * ny);
     if (len < 1e-9) continue;
     nx /= len; ny /= len;
 
@@ -77,12 +118,12 @@ function pushPoints(a: Body, b: Body, boxB: Float32Array, h: number, solve: bool
     q[j1] -= mx * b.invMass * t; q[j1 + 1] -= my * b.invMass * t;
 
     if (old > 0) {
-      const ox = (nx * old) / total, oy = (ny * old) / total;
-      p[k] += ox * a.invMass; pp[k] += ox * a.invMass;
-      p[k + 1] += oy * a.invMass; pp[k + 1] += oy * a.invMass;
+      const sx = (nx * old) / total, sy = (ny * old) / total;
+      p[k] += sx * a.invMass; pp[k] += sx * a.invMass;
+      p[k + 1] += sy * a.invMass; pp[k + 1] += sy * a.invMass;
       const w0 = b.invMass * s, w1 = b.invMass * t;
-      q[j0] -= ox * w0; qp[j0] -= ox * w0; q[j0 + 1] -= oy * w0; qp[j0 + 1] -= oy * w0;
-      q[j1] -= ox * w1; qp[j1] -= ox * w1; q[j1 + 1] -= oy * w1; qp[j1 + 1] -= oy * w1;
+      q[j0] -= sx * w0; qp[j0] -= sx * w0; q[j0 + 1] -= sy * w0; qp[j0 + 1] -= sy * w0;
+      q[j1] -= sx * w1; qp[j1] -= sx * w1; q[j1 + 1] -= sy * w1; qp[j1 + 1] -= sy * w1;
     }
   }
   return found;

@@ -114,8 +114,8 @@ export function createGame(seed: number): Game {
     update(dt) {
       const step = 1 / config.stepsPerSecond;
       game.readiness = Math.min(1, game.readiness + dt / config.reloadTime + 1e-9);
-      // After a long pause, skip time instead of trying to catch up.
-      time = Math.min(time + dt, 4 * step);
+      // When a device cannot keep up, play a little slower instead of piling up more work.
+      time = Math.min(time + dt, 2.5 * step);
       while (time >= step - 1e-9) {
         advanceMelts(step);
         if (!game.world.asleep && config.merging) reachForMatches(game.world, step);

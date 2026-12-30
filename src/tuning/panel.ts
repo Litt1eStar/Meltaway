@@ -3,6 +3,7 @@ import { config } from '../config';
 import type { Game } from '../game/game';
 import { TIER_RADIUS } from '../game/tiers';
 import { createBody } from '../physics/body';
+import type { Stage } from '../render/renderer';
 
 export const playback = { speed: 1 };
 
@@ -71,7 +72,7 @@ export const put = (game: Game, tier: number, x: number, y: number): void => {
 };
 
 /** Small corner label with the graphics mode and speed. */
-export function showSpeed(mode: string): (work: number, gap: number) => void {
+export function showSpeed(stage: Stage): (work: number, gap: number) => void {
   const label = document.createElement('div');
   label.id = 'mode';
   document.body.appendChild(label);
@@ -79,7 +80,7 @@ export function showSpeed(mode: string): (work: number, gap: number) => void {
   return (w, gap) => {
     frames++; work += w; time += gap;
     if (time < 500) return;
-    label.textContent = `${mode}\n${((1000 * frames) / time).toFixed(0)} fps, game work ${(work / frames).toFixed(1)} ms`;
+    label.textContent = `${stage.mode}, ${stage.quality}\n${((1000 * frames) / time).toFixed(0)} fps, game work ${(work / frames).toFixed(1)} ms`;
     frames = work = time = 0;
   };
 }
