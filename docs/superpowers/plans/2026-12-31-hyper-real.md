@@ -12,12 +12,19 @@ The design is section 0 of `docs/superpowers/specs/2026-12-31-material-merge-des
 
 Drawing cost on the Intel chip, at 7.4 million pixels: old look 8.1 ms empty and 10.4 ms with six big blobs; new look 14.6 ms and 17.2 ms, and 20.6 ms with 30 blobs.
 
-## Gate: your review
-- [ ] Water, honey and metal look real
-- [ ] Hits and strands feel right
-- [ ] Sound makes you want one more
-- [ ] iPhone XR speed
+## Your first review
+- [x] Sound approved
+- [x] Look: "looking great", but push it further
+- [x] Hits and strands: make them a bit stronger
 
-## 2. After approval
-- [ ] Rebuild jade, pearl, ink, opal, lava, storm and aurora
-- [ ] New link preview image
+## 2. Second round
+- [x] Highlights differ per blob and slide with the aim, soft lens glow, thin rainbow edges in water and honey
+- [x] Stronger hits: bigger and longer waves, a ripple through the pile, a small camera nudge
+- [x] Stronger strands: thicker, faster, and already from liquid metal up
+- [x] Jade, pearl, ink, opal, lava, storm and aurora rebuilt with patterns deep inside
+- [x] New link preview image
+
+## Gate: your second review
+- [ ] All ten materials look real
+- [ ] Hits and strands are strong enough
+- [ ] iPhone XR speed

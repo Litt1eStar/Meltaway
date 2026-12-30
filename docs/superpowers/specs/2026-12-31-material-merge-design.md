@@ -1,6 +1,6 @@
 # Meld: Design Document
 
-*"Meld" is a working title. Date: 2026-12-31. Version 3 (hyper-real look, section 0). Status: direction approved, first three materials waiting for review.*
+*"Meld" is a working title. Date: 2026-12-31. Version 3 (hyper-real look, section 0). Status: direction and sound approved, all ten materials waiting for review.*
 
 ## 0. Version 3: hyper-real
 
@@ -10,9 +10,9 @@ This section replaces anything below that disagrees with it.
 - **Real light.** Clear materials follow each ray through a round body with the real bending strength of water (1.333) and honey (1.49). Mirrors show the studio lamps.
 - **Blobs see each other.** The scene is first drawn into a small picture. Every blob, the glass and the table reflect or bend that picture. It is one frame old, so a mirror inside a mirror works too.
 - **No splash on hits.** The small beads and the Ultra fluid are gone. A hit shows in the blob itself: squash, and waves that run from the place that was hit.
-- **Strands.** Merges into tier 4 and above throw out a few liquid necks. They stretch, snap, and the drops are pulled back in.
+- **Strands.** Merges into tier 3 and above throw out a few liquid necks. They stretch, snap, and the drops are pulled back in.
 - **Sound.** Wet sounds are calculated from air bubbles, which is why real liquids sound wet. A merge is a squish, a deep pop and a note. Merges that follow each other climb in pitch and add bells. From tier 5 there is a blink of silence, then a heavy hit. Matching blobs that almost touch hum.
-- **Order.** Water, honey and liquid metal first. The other seven are rebuilt after those are approved.
+- **Depth.** Patterns in jade, ink, opal, storm and aurora sit at several depths and slide behind the surface.
 - **Quality levels.** Light and Standard only.
 
 ## 1. Summary

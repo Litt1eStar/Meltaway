@@ -3,10 +3,11 @@ import { brightness } from '../materials';
 import type { Body } from '../physics/body';
 import type { BlobLayer } from './blobMesh';
 import type { Stage } from './renderer';
+import { sway } from '../materials/light';
 import { danger } from './scene';
 
 /** From these tiers on, a merge throws strands and stops time for a blink, moves the camera, and slows time down. */
-const STRAND_TIER = 4, CAMERA_TIER = 6, SLOW_TIER = 8;
+const STRAND_TIER = 3, CAMERA_TIER = 6, SLOW_TIER = 8;
 
 /** Turns game events into waves, strands, camera movement and slow motion. It never changes the game itself. */
 export class Feedback {
@@ -26,12 +27,18 @@ export class Feedback {
     for (const e of events) {
       if (e.type === 'impact') {
         this.blobs.hit(e.body, e.x, e.y, e.speed);
+        // A hard hit is felt by the pile around it, and the camera gives a little.
+        if (e.speed > 9) {
+          const hard = Math.min(1, (e.speed - 9) / 14);
+          this.blobs.ripple(bodies, e.x, e.y, 0.55 * hard);
+          if (!this.calm.matches) this.dipSpeed -= 0.7 * hard * Math.min(1.6, e.body.radius);
+        }
       } else if (e.type === 'merge') {
         const tier = e.to || e.from + 1;
         this.blobs.ripple(bodies, e.x, e.y, Math.min(0.9, 0.25 + tier * 0.07));
         if (this.calm.matches) continue;
         if (tier >= STRAND_TIER) {
-          if (e.body) this.blobs.strands(e.body, bodies, tier - 1);
+          if (e.body) this.blobs.strands(e.body, bodies, Math.max(3, tier - 1));
           this.slowLeft = 0.05;
         }
         if (tier >= CAMERA_TIER) {
@@ -59,6 +66,9 @@ export class Feedback {
       this.dipSpeed += (-this.dip * 160 - this.dipSpeed * 14) * h;
       this.dip += this.dipSpeed * h;
     }
+    const lean = this.calm.matches ? 0 : 1, ease = Math.min(1, dt * 5);
+    sway.value.x += (Math.sin(game.angle) * 0.05 * lean - sway.value.x) * ease;
+    sway.value.y += ((1 - Math.cos(game.angle)) * 0.05 * lean + this.dip * 0.3 - sway.value.y) * ease;
     const { camera } = this.stage;
     camera.position.y = this.dip;
     camera.zoom = 1 + this.zoom;

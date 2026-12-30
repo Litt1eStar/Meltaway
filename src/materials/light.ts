@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { dot, float, length, max, min, mix, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { dot, float, length, max, mix, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node, Surface } from './types';
 
 const smooth = (from: number, to: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - from) / (to - from))); return t * t * (3 - 2 * t); };
@@ -57,9 +57,15 @@ const roomPicture = paint(512, (u, v, out) => {
   room([2 * z * x, 2 * z * y, 2 * z * z - 1], out);
 });
 
-/** Light arriving from any direction. */
-export const studio = (d: Node): Node => min(roomLight(d), 7);
-export const roomLight = (d: Node): Node => texture(roomPicture, d.xy.div(sqrt(max(d.z.add(1), 2e-3).mul(2))).mul(0.5).add(0.5)).rgb;
+/** The camera leans a little with the aim, so highlights slide over every surface. */
+export const sway: Node = uniform(new THREE.Vector2());
+/** Place of a direction in the studio picture. The lamps are close, so every blob sees them from a different side. */
+const roomPlace = (d: Node, at: Node): Node =>
+  d.xy.div(sqrt((max(d.z.add(1), 2e-3) as Node).mul(2))).add(at.sub(vec2(0, 5)).mul(vec2(0.017, 0.012))).add(sway).mul(0.5).add(0.5);
+/** Light arriving at a place in the world from any direction. */
+export const roomLight = (d: Node, at: Node): Node => texture(roomPicture, roomPlace(d, at)).rgb;
+/** The same for a rough surface, which mixes light from many directions. `blur` halves the detail with each step. */
+export const softLight = (d: Node, at: Node, blur: number): Node => texture(roomPicture, roomPlace(d, at)).level(float(blur)).rgb;
 
 /** Part of the world stored in the backdrop. */
 const SPAN = 36, MID_Y = 7;
@@ -116,9 +122,9 @@ function neighbours(s: Surface, from: Node, direction: Node, blur: number): Node
 }
 
 /** A mirror image of the studio with the neighbours in front of it. */
-export function reflection(s: Surface, blur = 0.6): Node {
+export function reflection(s: Surface, blur = 0.6, rough = 0): Node {
   const d = bounce(s.normal), near = neighbours(s, s.normal, d, blur);
-  return mix(roomLight(d), near.rgb.div(max(near.a, 0.4)).min(6), near.a);
+  return mix(rough ? softLight(d, s.at, rough) : roomLight(d, s.at), near.rgb.div(max(near.a, 0.4)).min(6), near.a);
 }
 
 /** Bend a ray at a surface, by Snell's law. `n` points against the ray. `ratio` is outside over inside. */
@@ -128,7 +134,7 @@ const bendRay = (d: Node, n: Node, ratio: number): Node => {
 };
 
 /** Follow a ray into a clear ball and out of its back. `light` is what it reaches, `path` how far it went inside (0 to 2). */
-export function through(s: Surface, index: number): { light: Node; path: Node } {
+export function through(s: Surface, index: number, rainbow = 0): { light: Node; path: Node } {
   const n = s.normal, inside = bendRay(vec3(0, 0, -1), n, 1 / index);
   const path = dot(n, inside).mul(-2), exit = n.add(inside.mul(path));
   const out = bendRay(inside, exit.negate(), index).normalize();
@@ -136,8 +142,23 @@ export function through(s: Surface, index: number): { light: Node; path: Node } 
   // Straight ahead is the lit wall. Photographers hide a bright card behind clear liquids, and so do we.
   // It ends at the table, and a lens turns the world upside down: so the bright part appears low and the dark part high.
   const card = mix(vec3(0.012, 0.013, 0.016), mix(vec3(0.95, 0.97, 1), vec3(0.2, 0.21, 0.235), smoothstep(0.02, 0.8, out.y.add(out.x.mul(0.18)))), smoothstep(-0.2, 0.06, out.y.add(out.x.mul(0.1))));
-  const far = mix(roomLight(out).min(9), card, smoothstep(0.1, 0.55, out.z.negate()));
+  // Real liquids bend blue more than red, which puts thin colours on bright edges.
+  const spread = (k: number): Node => roomLight(vec3(out.xy.mul(k), out.z), s.at);
+  const lamps = rainbow ? vec3(spread(1 - rainbow).r, spread(1).g, spread(1 + rainbow).b) : roomLight(out, s.at);
+  const far = mix(lamps.min(9), card, smoothstep(0.1, 0.55, out.z.negate()));
   return { light: mix(far, near.rgb.div(max(near.a, 0.4)).min(6), near.a), path };
+}
+
+/** A place below the surface, seen through it. `depth` 0 is the skin, 1 is halfway down. Patterns there slide behind the surface. */
+export function below(s: Surface, depth: number): Node {
+  const inside = bendRay(vec3(0, 0, -1), s.normal, 1 / 1.45);
+  return s.local.add(inside.xy.div(max(inside.z.negate(), 0.3)).mul(depth * 0.75)).mul(1 + depth * 0.22);
+}
+
+/** Coloured light from the blobs around this one (rgb) and how much they block the studio (a). */
+export function surroundings(s: Surface): Node {
+  const seen = mirror(s.at.add(s.normal.xy.mul(s.radius.mul(0.45).add(0.25))), 4);
+  return vec4(seen.rgb.min(2).mul(seen.a), seen.a).mul(smoothstep(0.35, 1, s.edge));
 }
 
 /** Where the main light comes from. */

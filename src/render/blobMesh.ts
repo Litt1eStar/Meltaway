@@ -71,7 +71,7 @@ export class BlobMesh {
 
   /** Redraw the outline. `blend` is the position between the last two physics steps. */
   update(blend: number, dt: number): void {
-    this.impact *= Math.exp(-2.6 * dt);
+    this.impact *= Math.exp(-2 * dt);
     if (this.coming > 0 && (this.wait -= dt) <= 0) {
       this.hit(this.comingX, this.comingY, this.coming);
       this.coming = 0;
@@ -164,7 +164,7 @@ export class BlobLayer {
 
   /** Make a blob react to being hit at (x, y). */
   hit(body: Body, x: number, y: number, speed: number): void {
-    this.blobs.get(body.id)?.hit(x, y, Math.min(1, speed / 20));
+    this.blobs.get(body.id)?.hit(x, y, Math.min(1, speed / 13));
   }
 
   /** A wave that travels outward through the pile and fades with distance. */
@@ -186,7 +186,7 @@ export class BlobLayer {
       if (used.some((other) => Math.cos(other - angle) > 0.75)) continue;
       used.push(angle);
       const mesh = new BlobMesh(createBody(body.tier, 0, 0, 1.6)); // many points, so the neck is smooth
-      mesh.body.radius = body.radius * (0.09 + Math.random() * 0.06);
+      mesh.body.radius = body.radius * (0.115 + Math.random() * 0.085);
       mesh.group.position.z = -1; // it comes out from behind its blob
       mesh.group.visible = false;
       this.group.add(mesh.group);
@@ -243,7 +243,7 @@ export class BlobLayer {
         if (home.body.melt < 0.5 || (d.wait -= dt) > 0) return true;
         d.time = 0;
         d.x = c.x + Math.cos(d.angle) * R * 0.8; d.y = c.y + Math.sin(d.angle) * R * 0.8;
-        const speed = 5.5 + R * 3;
+        const speed = 7 + R * 3.6;
         d.vx = Math.cos(d.angle) * speed; d.vy = Math.sin(d.angle) * speed;
         d.mesh.group.visible = true;
       }
@@ -254,13 +254,13 @@ export class BlobLayer {
       d.vx += (dx / far) * pull * dt; d.vy += (dy / far) * pull * dt;
       d.x += d.vx * dt; d.y += d.vy * dt;
       d.x = Math.max(-config.halfWidth + d.size, Math.min(config.halfWidth - d.size, d.x)); d.y = Math.max(d.size, d.y);
-      const length = far - R * 0.8, stretch = Math.max(0, Math.min(1, length / (d.size * 8.5)));
+      const length = far - R * 0.8, stretch = Math.max(0, Math.min(1, length / (d.size * 9)));
       if (stretch >= 1) d.attached = false;
       if (d.attached) shapeNeck(b, d.x, d.y, -dx / far, -dy / far, d.size, Math.max(length, 0.01), stretch);
       else shapeDrop(b, d.x, d.y, d.vx, d.vy, d.size);
       d.mesh.update(1, dt);
       if (d.time < 0.12 || far > R * 0.86) return true;
-      home.hit(d.x, d.y, 0.45);
+      home.hit(d.x, d.y, 0.65);
       this.onReturn();
       this.remove(d.mesh);
       return false;

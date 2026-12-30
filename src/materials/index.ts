@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, exp, float, floor, fract, length, max, mix, positionLocal, positionWorld, pow, renderOutput, screenCoordinate, select, sin, smoothstep, sqrt, time, uniform, userData, varying, vec3, vec4 } from 'three/tsl';
 import { honey } from './honey';
-import { forMirror } from './light';
+import { forMirror, mirror } from './light';
 import { metal } from './metal';
 import { aurora, ink, jade, lava, opal, pearl, storm } from './rare';
 import type { Material, Node, Surface } from './types';
@@ -22,8 +22,8 @@ function surface(): Surface {
 
   // Waves run over the skin, away from the place that was hit.
   const local = positionLocal.xy.sub(centre).div(radius), from = local.sub(userData('hit', 'vec2') as Node), far = length(from), behind = far.sub(age.mul(3.4));
-  const wave = sin(behind.mul(15)).mul(exp(behind.mul(2.4)).min(1)).mul(smoothstep(0.1, -0.1, behind)).mul(impact);
-  const n = vec3(flat.add(from.div(max(far, 0.05)).mul(wave).mul(0.3)), sqrt(float(1).sub(steep.mul(steep)))).normalize();
+  const wave = sin(behind.mul(12)).mul(exp(behind.mul(1.7)).min(1)).mul(smoothstep(0.1, -0.1, behind)).mul(impact);
+  const n = vec3(flat.add(from.div(max(far, 0.05)).mul(wave).mul(0.55)), sqrt(float(1).sub(steep.mul(steep)))).normalize();
   return { normal: n, edge, local, thickness: n.z, at, radius, impact, seed: userData('seed', 'float') };
 }
 
@@ -40,7 +40,9 @@ export const toScreen = (light: Node): Node =>
 /** Finish a material. `solid` is 1 for blobs and 0 for the set, so reflections can tell them apart. */
 export function finish(material: THREE.NodeMaterial, light: Node, solid: number): void {
   // The reflection picture keeps real light. Very bright lamps are limited, or they would glow through everything.
-  material.outputNode = select(forMirror.greaterThan(0.5), vec4(light.min(8), solid), vec4(toScreen(light), 1));
+  // Bright spots spread a little in every real lens.
+  const glare = mirror(positionWorld.xy, 4).rgb.mul(0.022).add(mirror(positionWorld.xy, 5.5).rgb.mul(0.03));
+  material.outputNode = select(forMirror.greaterThan(0.5), vec4(light.min(8), solid), vec4(toScreen(light.mul(0.985).add(glare)), 1));
 }
 
 function build(color: Node): THREE.MeshBasicNodeMaterial {

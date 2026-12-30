@@ -8,7 +8,8 @@ const VIEW = { left: -config.halfWidth - 0.6, right: config.halfWidth + 0.6, bot
 /** Light draws fewer pixels, on the screen and in the reflection picture. */
 export type Quality = 'light' | 'standard';
 const MAX_PIXEL_RATIO: Record<Quality, number> = { light: 1.25, standard: 2 };
-const MIRROR_HEIGHT: Record<Quality, number> = { light: 320, standard: 960 };
+/** On a small phone screen a smaller picture looks the same. */
+const MIRROR_HEIGHT: Record<Quality, number> = { light: 320, standard: globalThis.matchMedia?.('(pointer: coarse)').matches ? 560 : 960 };
 /** Things on this layer are not reflected, such as the aiming dots. */
 export const HELPERS = 1;
 

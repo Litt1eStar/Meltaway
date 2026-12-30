@@ -29,7 +29,7 @@ export function createSet(): THREE.Mesh {
   let c: Node = backdrop(at);
   // Blobs block the light on the wall behind them, and tint what passes through.
   const shade = mirror(at.add(vec2(-0.32, 0.5)), 4.5).add(mirror(at.add(vec2(-0.1, 0.95)), 5.5)).mul(0.5);
-  c = c.mul(mix(float(1), float(1).sub(shade.a.mul(0.72)), inside)).add(shade.rgb.mul(shade.a).mul(inside).mul(0.05));
+  c = c.mul(mix(float(1), float(1).sub(shade.a.mul(0.72)), inside)).add(shade.rgb.mul(shade.a).mul(inside).mul(0.09));
   c = c.mul(mix(float(0.8), float(1.12), inside));
 
   // Table: a dark mirror. The reflection fades and softens with distance.
