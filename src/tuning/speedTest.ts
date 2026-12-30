@@ -44,7 +44,7 @@ export function startSpeedTest(game: Game, stage: Stage): (work: number, gap: nu
   return (work, gap) => {
     const part = PARTS[index];
     if (!part) return;
-    if (gap > 500) hidden = true; // the screen was locked or the tab was hidden
+    if (gap > 500 && (index > 0 || time > 1.5)) hidden = true; // the screen was locked or the tab was hidden
     time += gap / 1000;
     game.world.wake(); // never let the pile rest: we want the hardest case
     // Swing the aim all the time, so the guide is redrawn every frame too.
