@@ -1,4 +1,4 @@
-import { createGame } from './game/game';
+import { createGame, type GameEvent } from './game/game';
 import { listenToPointer } from './input/pointer';
 import { BlobLayer } from './render/blobMesh';
 import { Feedback } from './render/feedback';
@@ -146,6 +146,7 @@ async function start(): Promise<void> {
     void handOver(at.x, at.y, 2 * (side.x - at.x)).then(() => { waiting = false; });
   }
 
+  const EMPTY_EVENTS: GameEvent[] = [];
   let before = performance.now();
   stage.renderer.setAnimationLoop(() => {
     const now = performance.now();
@@ -154,10 +155,10 @@ async function start(): Promise<void> {
     // A hidden tab stops the loop, so the first frame back must not jump ahead.
     const realTime = Math.min(gap / 1000, 0.05) * playback.speed;
     const still = screens.paused, dt = still ? 0 : realTime * feedback.timeSpeed;
-    const events = still ? [] : game.update(dt, realTime);
+    const events = still ? EMPTY_EVENTS : game.update(dt, realTime);
     for (const e of events) if (e.type === 'discover' && e.ever && !forced) memory.set('known', String(Math.max(Number(memory.get('known')), e.tier)));
     blobs.swallow(events);
-    blobs.update(game.world.bodies, game.blend, dt);
+    blobs.update(game.world.bodies, game.blend, dt, game.world.version, game.world.asleep);
     if (!forced) screens.react(events); else screens.react(events.filter((e) => e.type !== 'discover'));
     screens.update(realTime);
     showcase.update(realTime);

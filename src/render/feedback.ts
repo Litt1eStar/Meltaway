@@ -23,6 +23,11 @@ export const hardness = (speed: number): number => Math.min(1, Math.max(0, (spee
 const weight = (b: Body): number => b.n / b.invMass;
 const approach = (from: number, to: number, amount: number): number => from + (to - from) * Math.min(1, amount);
 
+const lampOn = (opening: number, from: number): number => {
+  const t = Math.max(0, opening - from);
+  return 1 - Math.exp(-7 * t) * Math.cos(9 * t);
+};
+
 /** Turns game events into waves, strands, light, camera movement and slow motion. It never changes the game itself. */
 export class Feedback {
   /** Below 1 during slow motion. */
@@ -35,6 +40,7 @@ export class Feedback {
   private dipSpeed = 0;
   private shove = 0;
   private shoveSpeed = 0;
+  private lastZoom = NaN;
   /** A big moment: seconds left, how big, and how far the camera has moved in. */
   private bigLeft = 0;
   private big = 0;
@@ -139,20 +145,23 @@ export class Feedback {
     this.push = approach(this.push, this.bigLeft > 0 && !still ? this.big : 0, dt * (this.bigLeft > 0 ? 7 : 1.8));
     this.away = approach(this.away, game.over && !still ? 1 : 0, dt * (game.over ? 0.55 : 4));
     const { camera } = this.stage, close = 1 + 0.13 * this.push, at = spotlight.at.value;
-    camera.zoom = (1 + this.zoom) * close * (1 - 0.13 * this.away);
+    const zoom = (1 + this.zoom) * close * (1 - 0.13 * this.away);
+    camera.zoom = zoom;
     // Zoom toward the merge, not toward the middle of the screen.
     camera.position.x = this.shove + at.x * (1 - 1 / close);
     camera.position.y = this.dip + (at.y - (camera.top + camera.bottom) / 2) * (1 - 1 / close);
-    camera.updateProjectionMatrix();
+    if (zoom !== this.lastZoom) {
+      this.lastZoom = zoom;
+      camera.updateProjectionMatrix();
+    }
   }
 
   private light(dt: number): void {
     // The lamps come on one by one: left, right, then the wall.
     this.opening += dt;
-    const on = (from: number): number => { const t = Math.max(0, this.opening - from); return 1 - Math.exp(-7 * t) * Math.cos(9 * t); };
-    lamps.value.set(on(0.15), on(0.5));
-    const wall = on(0.85), goal = MOODS[this.highest];
-    this.color.lerp(this.next.set(...goal), Math.min(1, dt * 0.9));
+    lamps.value.set(lampOn(this.opening, 0.15), lampOn(this.opening, 0.5));
+    const wall = lampOn(this.opening, 0.85), goal = MOODS[this.highest];
+    this.color.lerp(this.next.set(goal[0], goal[1], goal[2]), Math.min(1, dt * 0.9));
     (mood.value as THREE.Vector3).copy(this.color).multiplyScalar(wall);
     spotlight.strength.value = approach(spotlight.strength.value, this.bigLeft > 0 ? 0.55 + 0.45 * this.big : 0, dt * (this.bigLeft > 0 ? 12 : 2));
   }

@@ -58,11 +58,12 @@ export async function createStage(forceWebGL: boolean): Promise<Stage> {
   // So a mirror inside a mirror appears by itself, one frame later.
   const mirrorCamera = new THREE.OrthographicCamera(MIRROR.left, MIRROR.right, MIRROR.top, MIRROR.bottom, 0.1, 100);
   mirrorCamera.position.z = 50;
-  let pictures = [0, 1].map(() => new THREE.RenderTarget(8, 8, {
+  const pictures = [0, 1].map(() => new THREE.RenderTarget(8, 8, {
     type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true,
   }));
+  let flip = 0;
   const draw = (): void => {
-    const [fresh, old] = pictures;
+    const fresh = pictures[flip], old = pictures[flip ^ 1];
     mirrorPicture.value = old.texture;
     forMirror.value = 1;
     renderer.setRenderTarget(fresh);
@@ -71,20 +72,22 @@ export async function createStage(forceWebGL: boolean): Promise<Stage> {
     forMirror.value = 0;
     mirrorPicture.value = fresh.texture;
     renderer.render(scene, camera);
-    pictures = [old, fresh];
+    flip ^= 1;
   };
 
+  let viewW = window.innerWidth, viewH = window.innerHeight;
   const resize = (): void => {
-    const w = window.innerWidth, h = window.innerHeight;
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
     // World units per pixel: whichever side is tighter decides.
-    const unit = Math.max((VIEW.right - VIEW.left) / w, (VIEW.top - VIEW.bottom) / h);
+    const unit = Math.max((VIEW.right - VIEW.left) / viewW, (VIEW.top - VIEW.bottom) / viewH);
     const midY = (VIEW.top + VIEW.bottom) / 2;
-    camera.left = (-w * unit) / 2;
-    camera.right = (w * unit) / 2;
-    camera.top = midY + (h * unit) / 2;
-    camera.bottom = midY - (h * unit) / 2;
+    camera.left = (-viewW * unit) / 2;
+    camera.right = (viewW * unit) / 2;
+    camera.top = midY + (viewH * unit) / 2;
+    camera.bottom = midY - (viewH * unit) / 2;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    renderer.setSize(viewW, viewH);
   };
   const applyQuality = (quality: Quality): void => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO[quality]));
@@ -101,12 +104,12 @@ export async function createStage(forceWebGL: boolean): Promise<Stage> {
     setQuality(quality) { stage.quality = quality; applyQuality(quality); },
     mode: 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL 2',
     toPixels: (x, y) => ({
-      x: ((x - camera.left) / (camera.right - camera.left)) * window.innerWidth,
-      y: ((camera.top - y) / (camera.top - camera.bottom)) * window.innerHeight,
+      x: ((x - camera.left) / (camera.right - camera.left)) * viewW,
+      y: ((camera.top - y) / (camera.top - camera.bottom)) * viewH,
     }),
     toWorld: (cx, cy) => ({
-      x: camera.position.x + ((cx / window.innerWidth - 0.5) * (camera.right - camera.left)) / camera.zoom,
-      y: camera.position.y + (camera.top + camera.bottom) / 2 + ((0.5 - cy / window.innerHeight) * (camera.top - camera.bottom)) / camera.zoom,
+      x: camera.position.x + ((cx / viewW - 0.5) * (camera.right - camera.left)) / camera.zoom,
+      y: camera.position.y + (camera.top + camera.bottom) / 2 + ((0.5 - cy / viewH) * (camera.top - camera.bottom)) / camera.zoom,
     }),
   };
   return stage;

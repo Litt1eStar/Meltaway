@@ -9,10 +9,67 @@ import { centroid, createBody, type Body } from '../physics/body';
 const SMOOTH = 4;
 /** Rings from the edge to the middle. They let the surface turn smoothly even when a blob is squashed flat. */
 const RINGS = [1, 0.94, 0.82, 0.62, 0.36];
+const RING_SHARES = RINGS.slice(1);
+const RING_FADES = RINGS.slice(1).map((r, i) => r / RINGS[i]);
+
+/** Precomputed Catmull-Rom weights for j = 1 .. SMOOTH - 1 (j = 0 copies p[b] directly). */
+const CR_WEIGHTS = Array.from({ length: SMOOTH }, (_, j) => {
+  const t = j / SMOOTH, t2 = t * t, t3 = t2 * t;
+  return [
+    (-t3 + 2 * t2 - t) * 0.5,
+    (3 * t3 - 5 * t2 + 2) * 0.5,
+    (-3 * t3 + 4 * t2 + t) * 0.5,
+    (t3 - t2) * 0.5,
+  ] as const;
+});
+
+/** Cached index topology per physics point count `n`. Shared as typed array backing (never shared BufferAttribute). */
+const INDEX_CACHE = new Map<number, Uint16Array>();
+function indexFor(n: number): Uint16Array {
+  let cached = INDEX_CACHE.get(n);
+  if (!cached) {
+    const count = n * SMOOTH;
+    const total = count * (RINGS.length - 1) * 6 + count * 3;
+    cached = new Uint16Array(total);
+    let w = 0;
+    for (let ring = 0; ring < RINGS.length; ring++) {
+      const a = ring * count, b = a + count;
+      if (ring === RINGS.length - 1) {
+        for (let i = 0; i < count; i++) {
+          const j = i + 1 === count ? 0 : i + 1;
+          cached[w++] = b; cached[w++] = a + i; cached[w++] = a + j;
+        }
+      } else {
+        for (let i = 0; i < count; i++) {
+          const j = i + 1 === count ? 0 : i + 1;
+          cached[w++] = a + i; cached[w++] = a + j; cached[w++] = b + i;
+          cached[w++] = b + i; cached[w++] = a + j; cached[w++] = b + j;
+        }
+      }
+    }
+    INDEX_CACHE.set(n, cached);
+  }
+  return cached;
+}
+
+/** 1-D periodic smoothing pass with half-width `wide` (in array elements). */
+function smoothRing(src: Float32Array, dst: Float32Array, srcOff: number, dstOff: number, m: number, wide: number, scale: number): void {
+  for (let k = 0; k < wide; k++) {
+    dst[dstOff + k] = (src[srcOff + k] * 0.5 + (src[srcOff + k + m - wide] + src[srcOff + k + wide]) * 0.25) * scale;
+  }
+  const midEnd = m - wide;
+  for (let k = wide; k < midEnd; k++) {
+    dst[dstOff + k] = (src[srcOff + k] * 0.5 + (src[srcOff + k - wide] + src[srcOff + k + wide]) * 0.25) * scale;
+  }
+  for (let k = midEnd; k < m; k++) {
+    dst[dstOff + k] = (src[srcOff + k] * 0.5 + (src[srcOff + k - wide] + src[srcOff + k + wide - m]) * 0.25) * scale;
+  }
+}
 
 /** Draws one blob: its outline, and rings inside it that carry the direction of the surface. */
 export class BlobMesh {
   readonly group = new THREE.Group();
+  body: Body;
   /** 1 right after a hard hit, fading to 0. */
   impact = 0;
   /** A ripple that will arrive after `wait` seconds. */
@@ -25,31 +82,53 @@ export class BlobMesh {
   private readonly tilt: THREE.BufferAttribute;
   private readonly smooth: Float32Array;
   private readonly normals: Float32Array;
+  private readonly ringWides: number[];
+  private lastVersion = -1;
+  private lastBlend = -1;
 
-  constructor(readonly body: Body) {
+  constructor(body: Body) {
+    this.body = body;
     const count = body.n * SMOOTH;
     this.smooth = new Float32Array(2 * body.n);
     this.normals = new Float32Array(2 * count);
+    this.ringWides = RING_SHARES.map((_, i) => 2 * Math.round(count * 0.035 * (i + 1)));
     this.position = new THREE.BufferAttribute(new Float32Array(3 * (count * RINGS.length + 1)), 3).setUsage(THREE.DynamicDrawUsage);
     this.tilt = new THREE.BufferAttribute(new Float32Array(2 * (count * RINGS.length + 1)), 2).setUsage(THREE.DynamicDrawUsage);
-    const index: number[] = [];
-    for (let ring = 0; ring < RINGS.length; ring++) {
-      const a = ring * count, b = a + count;
-      for (let i = 0; i < count; i++) {
-        const j = (i + 1) % count;
-        if (ring === RINGS.length - 1) index.push(b, a + i, a + j);
-        else index.push(a + i, a + j, b + i, b + i, a + j, b + j);
-      }
-    }
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', this.position);
     geometry.setAttribute('tilt', this.tilt);
-    geometry.setIndex(index);
+    geometry.setIndex(new THREE.BufferAttribute(indexFor(body.n), 1));
     this.mesh = new THREE.Mesh(geometry, materialFor(body.tier));
-    this.mesh.userData = { radius: body.radius, centre: new THREE.Vector2(), hit: new THREE.Vector2(), push: new THREE.Vector2(), age: 9, impact: 0, melt: 1, seed: (body.id * 0.618) % 1 };
+    this.mesh.userData = { radius: body.radius, centre: new THREE.Vector2(), hit: new THREE.Vector2(), push: new THREE.Vector2(), age: 9, impact: 0, melt: body.melt, seed: (body.id * 0.618) % 1 };
     this.mesh.frustumCulled = false;
     this.group.add(this.mesh);
+  }
+
+  /** Reuse this mesh for another body with the same point count `n`. */
+  rebind(body: Body): void {
+    this.body = body;
+    this.impact = 0;
+    this.coming = 0;
+    this.comingX = 0;
+    this.comingY = 0;
+    this.wait = 0;
+    this.covered = null;
+    this.lastVersion = -1;
+    this.lastBlend = -1;
+    this.group.position.set(0, 0, 0);
+    this.group.scale.setScalar(1);
+    this.group.visible = true;
+    const data = this.mesh.userData;
+    data.radius = body.radius;
+    data.centre.set(0, 0);
+    data.hit.set(0, 0);
+    data.push.set(0, 0);
+    data.age = 9;
+    data.impact = 0;
+    data.melt = body.melt;
+    data.seed = (body.id * 0.618) % 1;
+    this.mesh.material = materialFor(body.tier);
   }
 
   private covered: THREE.Material | null = null;
@@ -76,7 +155,7 @@ export class BlobMesh {
   }
 
   /** Redraw the outline. `blend` is the position between the last two physics steps. */
-  update(blend: number, dt: number): void {
+  update(blend: number, dt: number, version = -1, asleep = false): void {
     this.impact *= Math.exp(-WAVES[this.body.tier].fade * dt);
     if (this.coming > 0 && (this.wait -= dt) <= 0) {
       this.hit(this.comingX, this.comingY, this.coming);
@@ -88,30 +167,44 @@ export class BlobMesh {
     data.melt = melt;
     this.mesh.material = this.covered ?? (melt < 1 && tier > 1 ? meltingInto(tier) : materialFor(tier));
 
-    const { n, pos, last } = this.body, p = this.smooth, out = this.position.array;
+    if (version >= 0 && version === this.lastVersion && (asleep || blend === this.lastBlend)) return;
+    this.lastVersion = version;
+    this.lastBlend = blend;
+
+    const { n, pos, last } = this.body, p = this.smooth, out = this.position.array as Float32Array;
+    const m2 = 2 * n;
     let cx = 0, cy = 0;
-    for (let i = 0; i < 2 * n; i += 2) {
-      p[i] = last[i] + (pos[i] - last[i]) * blend;
-      p[i + 1] = last[i + 1] + (pos[i + 1] - last[i + 1]) * blend;
-      cx += p[i]; cy += p[i + 1];
+    for (let i = 0; i < m2; i += 2) {
+      const lx = last[i], ly = last[i + 1];
+      const px = lx + (pos[i] - lx) * blend;
+      const py = ly + (pos[i + 1] - ly) * blend;
+      p[i] = px; p[i + 1] = py;
+      cx += px; cy += py;
     }
+    const w1 = CR_WEIGHTS[1], w2 = CR_WEIGHTS[2], w3 = CR_WEIGHTS[3];
     let k = 0;
     for (let i = 0; i < n; i++) {
-      const a = 2 * ((i + n - 1) % n), b = 2 * i, c = 2 * ((i + 1) % n), d = 2 * ((i + 2) % n);
-      for (let j = 0; j < SMOOTH; j++, k += 3) {
-        const t = j / SMOOTH, t2 = t * t, t3 = t2 * t;
-        const wa = (-t3 + 2 * t2 - t) / 2, wb = (3 * t3 - 5 * t2 + 2) / 2;
-        const wc = (-3 * t3 + 4 * t2 + t) / 2, wd = (t3 - t2) / 2;
-        out[k] = wa * p[a] + wb * p[b] + wc * p[c] + wd * p[d];
-        out[k + 1] = wa * p[a + 1] + wb * p[b + 1] + wc * p[c + 1] + wd * p[d + 1];
-      }
+      const a = 2 * (i === 0 ? n - 1 : i - 1);
+      const b = 2 * i;
+      const c = i + 1 === n ? 0 : b + 2;
+      const d = i + 2 >= n ? 2 * (i + 2 - n) : b + 4;
+      const pax = p[a], pay = p[a + 1], pbx = p[b], pby = p[b + 1];
+      const pcx = p[c], pcy = p[c + 1], pdx = p[d], pdy = p[d + 1];
+      out[k] = pbx; out[k + 1] = pby;
+      out[k + 3] = w1[0] * pax + w1[1] * pbx + w1[2] * pcx + w1[3] * pdx;
+      out[k + 4] = w1[0] * pay + w1[1] * pby + w1[2] * pcy + w1[3] * pdy;
+      out[k + 6] = w2[0] * pax + w2[1] * pbx + w2[2] * pcx + w2[3] * pdx;
+      out[k + 7] = w2[0] * pay + w2[1] * pby + w2[2] * pcy + w2[3] * pdy;
+      out[k + 9] = w3[0] * pax + w3[1] * pbx + w3[2] * pcx + w3[3] * pdx;
+      out[k + 10] = w3[0] * pay + w3[1] * pby + w3[2] * pcy + w3[3] * pdy;
+      k += 12;
     }
     cx /= n; cy /= n;
     data.centre.set(cx, cy);
-    const count = n * SMOOTH;
-    for (let ring = 1; ring < RINGS.length; ring++) {
-      const share = RINGS[ring], start = 3 * count * ring;
-      for (let q = 0; q < 3 * count; q += 3) {
+    const count = n * SMOOTH, stride = 3 * count;
+    for (let ring = 0; ring < RING_SHARES.length; ring++) {
+      const share = RING_SHARES[ring], start = stride * (ring + 1);
+      for (let q = 0; q < stride; q += 3) {
         out[start + q] = cx + (out[q] - cx) * share;
         out[start + q + 1] = cy + (out[q + 1] - cy) * share;
       }
@@ -124,25 +217,29 @@ export class BlobMesh {
 
   /** Outline directions, softened so that sharp corners do not show as streaks. */
   private updateTilt(): void {
-    const p = this.position.array, out = this.tilt.array, count = this.body.n * SMOOTH, m = 2 * count, soft = this.normals;
+    const p = this.position.array as Float32Array, out = this.tilt.array as Float32Array;
+    const count = this.body.n * SMOOTH, m = 2 * count, soft = this.normals;
+    const lastIdx = 3 * (count - 1);
     for (let i = 0; i < count; i++) {
-      const a = 3 * (i === 0 ? count - 1 : i - 1), b = 3 * (i === count - 1 ? 0 : i + 1);
+      const a = i === 0 ? lastIdx : 3 * (i - 1);
+      const b = i === count - 1 ? 0 : 3 * (i + 1);
       const x = p[b + 1] - p[a + 1], y = p[a] - p[b], len = Math.sqrt(x * x + y * y) || 1;
-      out[2 * i] = x / len; out[2 * i + 1] = y / len;
+      const inv = 1 / len;
+      out[2 * i] = x * inv; out[2 * i + 1] = y * inv;
     }
-    for (let pass = 0; pass < 3; pass++) {
-      const wide = 2 * (pass + 1);
-      for (let k = 0; k < m; k++) soft[k] = out[k] * 0.5 + (out[(k + m - wide) % m] + out[(k + wide) % m]) * 0.25;
-      out.set(soft);
-    }
+    // Ping-pong across 3 passes: out -> soft -> out -> soft, then normalize directly from soft into out.
+    smoothRing(out, soft, 0, 0, m, 2, 1);
+    smoothRing(soft, out, 0, 0, m, 4, 1);
+    smoothRing(out, soft, 0, 0, m, 6, 1);
     for (let k = 0; k < m; k += 2) {
-      const len = Math.sqrt(out[k] * out[k] + out[k + 1] * out[k + 1]) || 1;
-      out[k] /= len; out[k + 1] /= len;
+      const sx = soft[k], sy = soft[k + 1];
+      const len = Math.sqrt(sx * sx + sy * sy) || 1;
+      const inv = 1 / len;
+      out[k] = sx * inv; out[k + 1] = sy * inv;
     }
     // Deeper rings keep only the broad shape, like the surface of a real pillow.
-    for (let ring = 1; ring < RINGS.length; ring++) {
-      const from = m * (ring - 1), to = m * ring, wide = 2 * Math.round(count * 0.035 * ring), fade = RINGS[ring] / RINGS[ring - 1];
-      for (let k = 0; k < m; k++) out[to + k] = (out[from + k] * 0.5 + (out[from + ((k + m - wide) % m)] + out[from + ((k + wide) % m)]) * 0.25) * fade;
+    for (let r = 0; r < RING_FADES.length; r++) {
+      smoothRing(out, out, m * r, m * (r + 1), m, this.ringWides[r], RING_FADES[r]);
     }
     this.tilt.needsUpdate = true;
   }
@@ -164,9 +261,33 @@ export class BlobLayer {
   /** Called when a loose drop falls back in. */
   onReturn: () => void = () => {};
   private readonly blobs = new Map<number, BlobMesh>();
+  private readonly pool = new Map<number, BlobMesh[]>();
+  private readonly alive = new Set<number>();
   private strandList: Strand[] = [];
   private leaving: Leaving[] = [];
   private clearing = false;
+
+  private acquire(body: Body): BlobMesh {
+    const bucket = this.pool.get(body.n);
+    const recycled = bucket?.pop();
+    if (recycled) {
+      recycled.rebind(body);
+      this.group.add(recycled.group);
+      return recycled;
+    }
+    const created = new BlobMesh(body);
+    this.group.add(created.group);
+    return created;
+  }
+
+  private remove(blob: BlobMesh): void {
+    this.group.remove(blob.group);
+    const n = blob.body.n;
+    let bucket = this.pool.get(n);
+    if (!bucket) this.pool.set(n, (bucket = []));
+    if (bucket.length < 16) bucket.push(blob);
+    else blob.dispose();
+  }
 
   /** Make a blob react to being hit at (x, y). */
   hit(body: Body, x: number, y: number, strength: number, px: number, py: number): void {
@@ -205,11 +326,10 @@ export class BlobLayer {
       if (bodies.some((b) => { const o = centroid(b); return b !== body && Math.hypot(o.x - x, o.y - y) < b.radius + body.radius * 0.25; })) continue;
       if (used.some((other) => Math.cos(other - angle) > 0.75)) continue;
       used.push(angle);
-      const mesh = new BlobMesh(createBody(body.tier, 0, 0, 1.6)); // many points, so the neck is smooth
+      const mesh = this.acquire(createBody(body.tier, 0, 0, 1.6)); // many points, so the neck is smooth
       mesh.body.radius = body.radius * (0.115 + Math.random() * 0.085);
       mesh.group.position.z = -1; // it comes out from behind its blob
       mesh.group.visible = false;
-      this.group.add(mesh.group);
       this.strandList.push({ mesh, home: body.id, angle, size: mesh.body.radius, wait: Math.random() * 0.06, x: 0, y: 0, vx: 0, vy: 0, time: -1, attached: true });
     }
   }
@@ -217,17 +337,18 @@ export class BlobLayer {
   /** The next time blobs disappear, let them shrink away instead of vanishing at once. */
   clear(): void { this.clearing = true; }
 
-  update(bodies: Body[], blend: number, dt: number): void {
-    const alive = new Set<number>();
-    for (const body of bodies) {
+  update(bodies: Body[], blend: number, dt: number, version = -1, asleep = false): void {
+    const alive = this.alive;
+    alive.clear();
+    for (let i = 0; i < bodies.length; i++) {
+      const body = bodies[i];
       alive.add(body.id);
       let blob = this.blobs.get(body.id);
       if (!blob) {
-        blob = new BlobMesh(body);
+        blob = this.acquire(body);
         this.blobs.set(body.id, blob);
-        this.group.add(blob.group);
       }
-      blob.update(blend, dt);
+      blob.update(blend, dt, version, asleep);
     }
     for (const [id, blob] of this.blobs) {
       if (alive.has(id)) continue;
@@ -236,34 +357,35 @@ export class BlobLayer {
       else this.remove(blob);
     }
     this.clearing = false;
-    this.moveStrands(dt);
-    this.leaving = this.leaving.filter((l) => {
-      l.time += dt;
-      const t = Math.max(0, l.time / 0.3), size = Math.max(0.001, 1 + 0.5 * t - 1.5 * t * t * t);
-      l.blob.group.scale.setScalar(size);
-      const to = l.home ? centroid(l.home) : l, k = Math.min(1, t * t);
-      l.blob.group.position.x = l.x * (1 - size) + (to.x - l.x) * k;
-      l.blob.group.position.y = l.y * (1 - size) + (to.y - l.y) * k;
-      if (t < 1) return true;
-      if (l.home) { this.blobs.get(l.home.id)?.hit(l.x, l.y, 0.7); this.onReturn(); }
-      this.remove(l.blob);
-      return false;
-    });
-  }
-
-  private remove(blob: BlobMesh): void {
-    this.group.remove(blob.group);
-    blob.dispose();
+    if (this.strandList.length > 0) this.moveStrands(dt);
+    if (this.leaving.length > 0) {
+      let keep = 0;
+      for (let i = 0; i < this.leaving.length; i++) {
+        const l = this.leaving[i];
+        l.time += dt;
+        const t = Math.max(0, l.time / 0.3), size = Math.max(0.001, 1 + 0.5 * t - 1.5 * t * t * t);
+        l.blob.group.scale.setScalar(size);
+        const to = l.home ? centroid(l.home) : l, k = Math.min(1, t * t);
+        l.blob.group.position.x = l.x * (1 - size) + (to.x - l.x) * k;
+        l.blob.group.position.y = l.y * (1 - size) + (to.y - l.y) * k;
+        if (t < 1) { this.leaving[keep++] = l; continue; }
+        if (l.home) { this.blobs.get(l.home.id)?.hit(l.x, l.y, 0.7); this.onReturn(); }
+        this.remove(l.blob);
+      }
+      this.leaving.length = keep;
+    }
   }
 
   private moveStrands(dt: number): void {
-    this.strandList = this.strandList.filter((d) => {
+    let keep = 0;
+    for (let i = 0; i < this.strandList.length; i++) {
+      const d = this.strandList[i];
       const home = this.blobs.get(d.home), b = d.mesh.body;
-      if (!home || d.time > 1.6) { this.remove(d.mesh); return false; }
+      if (!home || d.time > 1.6) { this.remove(d.mesh); continue; }
       const c = centroid(home.body), R = home.body.radius;
       if (d.time < 0) {
         // Wait until the two blobs have flowed together, so it leaves from a round shape.
-        if (home.body.melt < 0.5 || (d.wait -= dt) > 0) return true;
+        if (home.body.melt < 0.5 || (d.wait -= dt) > 0) { this.strandList[keep++] = d; continue; }
         d.time = 0;
         d.x = c.x + Math.cos(d.angle) * R * 0.8; d.y = c.y + Math.sin(d.angle) * R * 0.8;
         const speed = 7 + R * 3.6;
@@ -282,12 +404,12 @@ export class BlobLayer {
       if (d.attached) shapeNeck(b, d.x, d.y, -dx / far, -dy / far, d.size, Math.max(length, 0.01), stretch);
       else shapeDrop(b, d.x, d.y, d.vx, d.vy, d.size);
       d.mesh.update(1, dt);
-      if (d.time < 0.12 || far > R * 0.86) return true;
+      if (d.time < 0.12 || far > R * 0.86) { this.strandList[keep++] = d; continue; }
       home.hit(d.x, d.y, 0.65);
       this.onReturn();
       this.remove(d.mesh);
-      return false;
-    });
+    }
+    this.strandList.length = keep;
   }
 }
 

@@ -92,10 +92,13 @@ export class Showcase {
     this.dark.value += (this.goalDark - this.dark.value) * Math.min(1, dt * (this.goalDark ? 6 : 5));
     if (!this.goalDark && this.dark.value < 0.004) this.dark.value = 0;
     this.veil.visible = this.dark.value > 0;
-    this.shown = this.shown.filter((s) => {
+    if (this.shown.length === 0) return;
+    let keep = 0;
+    for (let j = 0; j < this.shown.length; j++) {
+      const s = this.shown[j];
       s.time += dt;
       const long = s.exhibit.from || s.leaving ? (s.leaving ? 0.42 : 0.8) : 0.45, t = Math.max(0, Math.min(1, (s.time - s.wait) / long)), { blob, start, goal } = s, body = blob.body;
-      if (s.leaving && t === 1) { this.group.remove(blob.group); blob.dispose(); return false; }
+      if (s.leaving && t === 1) { this.group.remove(blob.group); blob.dispose(); continue; }
       const way = s.leaving ? t * t : ease(t), size = s.leaving ? way : overshoot(t);
       blob.group.position.set(start.x + (goal.x - start.x) * way, start.y + (goal.y - start.y) * way + (s.exhibit.from && !s.leaving ? Math.sin(t * Math.PI) * 0.8 : 0), 5);
       blob.group.scale.setScalar(Math.max(0.001, (start.r + (goal.r - start.r) * size) / body.radius));
@@ -107,7 +110,8 @@ export class Showcase {
         body.pos[i + 1] = body.last[i + 1] = body.rest[i + 1] / wide + body.rest[i] * lean;
       }
       blob.update(1, dt);
-      return true;
-    });
+      this.shown[keep++] = s;
+    }
+    this.shown.length = keep;
   }
 }
