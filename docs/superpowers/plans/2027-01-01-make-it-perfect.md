@@ -27,7 +27,7 @@ An independent reviewer played the game (2026-12-31) and found the gaps below. T
 ## 4. Sound from the first shot (asked for by the user)
 - [x] Cause: the sound was only built at the first touch, and events before it was ready were dropped, so the first shot was always silent
 - [x] Everything is built while the game loads. The first touch only switches it on, and a sound missed by less than 0.35 s is still played
-- [x] The first shot is heard after 60 to 85 ms with the rules of browsers, all later ones after 0 to 20 ms (recorded output, also with a processor slowed down 4 times). A real phone was not measured
+- [x] The first shot leaves the game 83 to 196 ms after it is fired, all later ones within about 11 ms (3 runs of the recorded output with the music muted, in Chrome with the rules of phones, one with a processor slowed down 4 times). The delay of the speaker comes on top. A real phone was not measured
 - [x] With only water and honey the music faded to silence for seconds (-58 dB). The chord now lasts until the next one (-29 dB or more), and the first one comes in quickly
 
 ## Results
