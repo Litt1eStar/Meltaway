@@ -45,6 +45,6 @@ One `Showcase` (veil and big blobs drawn in the world) serves the reveal, the co
 - [x] The developer panel and the speed label only open with `?tune`
 
 ## Gate: your review
-- [ ] Collection and discoveries
-- [ ] Music and ending
+- [x] Collection and discoveries
+- [x] Music and ending. The user: "looking great and perfect"
 - [ ] iPhone XR speed
