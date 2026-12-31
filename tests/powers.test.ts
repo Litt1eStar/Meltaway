@@ -29,8 +29,8 @@ const tiers = (game: Game): number[] => game.world.bodies.map((b) => b.tier).sor
 test('new ink drinks touching water and honey, but nothing bigger', () => {
   const game = createGame(1);
   pair(game, 5, -1);
-  landed(game, 1, 2, 0.5);
-  landed(game, 4, -1, 3.2);
+  landed(game, 1, -1 + 1.89 * TIER_RADIUS[6], 0.5);
+  landed(game, 4, -1, 2 * TIER_RADIUS[6]);
   const events = play(game, 2.5), [power] = powers(events);
   expect(tiers(game)).toEqual([4, 6]);
   expect(power.type === 'power' && power.targets.map((t) => t.tier)).toEqual([1]);
@@ -40,7 +40,7 @@ test('new ink drinks touching water and honey, but nothing bigger', () => {
 test('new lava melts touching blobs up to jade', () => {
   const game = createGame(1);
   pair(game, 7, 0);
-  landed(game, 4, 0, 4.4);
+  landed(game, 4, 0, 2.2 * TIER_RADIUS[7]);
   play(game, 3);
   expect(tiers(game)).toEqual([8]);
 });
