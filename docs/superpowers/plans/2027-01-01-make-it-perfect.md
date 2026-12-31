@@ -39,4 +39,4 @@ An independent reviewer played the game (2026-12-31) and found the gaps below. T
 - **Not checked**: nobody has listened to the new bells, and no person has played a whole run with the new sizes.
 
 ## Gate: your review
-- [ ] Size steps, storm, warning glow, golden moment (look and sound), start of the music
+- [x] Size steps, storm, warning glow, golden moment (look and sound), start of the music. The user asked to merge on 2027-01-01 after the review request, without comments on single points
