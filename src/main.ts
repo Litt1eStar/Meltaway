@@ -1,5 +1,4 @@
 import { createGame } from './game/game';
-import { Tutorial } from './game/tutorial';
 import { listenToPointer } from './input/pointer';
 import { BlobLayer } from './render/blobMesh';
 import { Feedback } from './render/feedback';
@@ -9,11 +8,8 @@ import { prepareMaterials } from './render/prepare';
 import { createPane, createSet } from './render/scene';
 import { Sound } from './audio/sound';
 import { Showcase } from './render/showcase';
-import { config } from './config';
-import { TIER_RADIUS, TOP_TIER } from './game/tiers';
-import { Hand } from './ui/hand';
+import { TOP_TIER } from './game/tiers';
 import { Hud, memory } from './ui/hud';
-import { letters } from './ui/lettering';
 import { Screens } from './ui/screens';
 
 async function start(): Promise<void> {
@@ -22,14 +18,12 @@ async function start(): Promise<void> {
   // ?new forgets what this player discovered, but not the best score.
   if (params.has('new')) {
     memory.set('known', '1');
-    memory.set('taught', '0');
     history.replaceState(null, '', location.pathname);
   }
-  // Development: ?known=10 starts with everything discovered and without the lesson.
+  // Development: ?known=10 starts with everything discovered.
   const forced = import.meta.env.DEV ? (params.has('speedtest') ? TOP_TIER : Number(params.get('known'))) : 0;
   const saved = forced || Math.max(1, Math.min(TOP_TIER, Number(memory.get('known')) || 1));
   const game = createGame(Number(params.get('seed')) || Date.now(), saved);
-  let lesson = forced || memory.get('taught') === '1' ? null : new Tutorial(game);
 
   const blobs = new BlobLayer();
   const launcher = new LauncherView();
@@ -41,30 +35,27 @@ async function start(): Promise<void> {
   const pointer = listenToPointer(stage.renderer.domElement, {
     toWorld: stage.toWorld,
     aim: game.aim,
-    busy: () => hand?.rest(),
-    shoot() {
-      if (screens.open) return;
-      if (lesson && !lesson.canShoot) hand?.nudge(); else game.shoot();
-    },
-    swap() {
-      if (screens.open) return;
-      if (lesson && !lesson.canSwap) hand?.nudge(); else game.swap();
-    },
+    shoot() { if (!screens.open) game.shoot(); },
+    swap() { if (!screens.open) game.swap(); },
   });
 
-  const sound = new Sound();
+  const stored = (kind: string, usual: number): number => { const v = memory.get(`volume-${kind}`); return v === null ? usual : Number(v); };
+  const sound = new Sound({ music: stored('music', 0.7), sounds: stored('sounds', 1) });
   blobs.onReturn = () => sound.plip();
   const hud = new Hud(stage, game, {
-    mute: (off) => sound.mute(off),
     tick: (fast) => sound.tick(fast),
     collection: () => screens.toggleCollection(),
+    settings: () => screens.toggleSettings(),
   });
   const screens: Screens = new Screens(stage, showcase, game, {
     opened: () => pointer.cancel(),
     shine: (tier) => sound.shine(tier),
-    revealed: (tier) => lesson?.revealed(tier),
-    // In the lesson the first honey goes straight into the launcher.
-    goesTo: (tier) => (lesson && tier === 2 ? { x: 0, y: config.launcherY, r: TIER_RADIUS[tier] } : null),
+    volume: sound.volume,
+    setVolume(kind, value) {
+      sound.setVolume(kind, value);
+      memory.set(`volume-${kind}`, String(value));
+    },
+    sample: () => sound.sample(),
     finish: () => hud.finish(),
     restart() {
       blobs.clear();
@@ -74,27 +65,6 @@ async function start(): Promise<void> {
       hud.restart();
     },
   });
-
-  let hand: Hand | null = null;
-  const root = document.querySelector('.hud')!;
-  if (lesson) {
-    hand = new Hand(stage);
-    root.classList.add('lesson');
-    const skip = document.createElement('button');
-    skip.className = 'skip';
-    skip.innerHTML = letters('skip');
-    skip.setAttribute('aria-label', 'Skip the lesson');
-    skip.addEventListener('click', () => lesson?.skip());
-    root.appendChild(skip);
-  }
-  const endLesson = (): void => {
-    lesson = null;
-    hand?.remove();
-    hand = null;
-    root.classList.remove('lesson');
-    root.querySelector('.skip')?.remove();
-    memory.set('taught', '1');
-  };
 
   let guardQuality = createQualityGuard(stage);
 
@@ -107,12 +77,12 @@ async function start(): Promise<void> {
       const { startSpeedTest } = await import('./tuning/speedTest');
       report = startSpeedTest(game, stage);
       guardQuality = () => {}; // the test sets the quality itself
-    } else {
+    } else if (params.has('tune')) { // the panel for developers
       panel.openPanel(game);
       report = panel.showSpeed(stage);
     }
     const put = (tier: number, x: number, y: number): void => panel.put(game, tier, x, y);
-    Object.assign(window, { game, launcher, pointer, stage, playback, put, blobs, feedback, hud, sound, screens, showcase, tutorial: () => lesson });
+    Object.assign(window, { game, launcher, pointer, stage, playback, put, blobs, feedback, hud, sound, screens, showcase });
   }
 
   let before = performance.now();
@@ -129,15 +99,13 @@ async function start(): Promise<void> {
     blobs.update(game.world.bodies, game.blend, dt);
     if (!forced) screens.react(events); else screens.react(events.filter((e) => e.type !== 'discover'));
     screens.update(realTime);
-    if (lesson && !still) { lesson.update(); if (lesson.step === 'done') endLesson(); }
-    const showing = lesson && !screens.open ? hand!.update(lesson, game, realTime) : false;
     showcase.update(realTime);
     feedback.react(events, game.world.bodies);
     feedback.update(game, realTime);
-    sound.react(events, screens.open ? 0 : game.danger, screens.open ? 0 : game.near, screens.open);
+    sound.react(events, screens.open ? 0 : game.danger, screens.open ? 0 : game.near, screens.covered);
     hud.react(events);
     hud.update(realTime);
-    launcher.update(game, pointer.aiming || showing || params.has('speedtest'), realTime);
+    launcher.update(game, pointer.aiming || params.has('speedtest'), realTime);
     const work = performance.now() - now;
     stage.draw();
     report(work, gap, performance.now() - now - work);

@@ -5,7 +5,7 @@
  */
 const BEAT = 60 / 82, STEP = BEAT / 2;
 /** Loudness of the whole music. It must stay under the effects. */
-const LEVEL = 0.6;
+const LEVEL = 0.9;
 const N: Record<string, number> = { C: 261.63, D: 293.66, E: 329.63, G: 392, A: 440 };
 const f = (name: string, octave: number): number => N[name] * 2 ** (octave - 4);
 

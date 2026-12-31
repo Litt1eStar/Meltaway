@@ -1,3 +1,4 @@
+import type { Loud } from '../audio/sound';
 import type { Game, GameEvent } from '../game/game';
 import { meltSeconds } from '../game/merge';
 import { mergesMissing } from '../game/score';
@@ -17,10 +18,11 @@ const CENTRE: Place = { x: 0, y: 6.7, r: 2.3 };
 export interface ScreenOptions {
   /** A screen opened. A shot that was being aimed is cancelled. */
   opened(): void;
-  /** A discovery was shown and the player goes on. */
-  revealed(tier: number): void;
-  /** Where the discovered blob flies to, if not back to the pile. */
-  goesTo(tier: number): Place | null;
+  /** Loudness now, and changing it. 0 to 1. */
+  volume: Readonly<Record<Loud, number>>;
+  setVolume(kind: Loud, value: number): void;
+  /** Play one sound, to hear how loud it is. */
+  sample(): void;
   /** Save the score. Returns the best one and whether this one is new. */
   finish(): { best: number; record: boolean };
   restart(): void;
@@ -28,9 +30,9 @@ export interface ScreenOptions {
   shine(tier: number): void;
 }
 
-/** Everything that stops the game: discoveries, the collection and the ending. */
+/** Everything that stops the game: discoveries, the collection, the settings and the ending. */
 export class Screens {
-  private mode: 'none' | 'reveal' | 'collection' | 'ending' = 'none';
+  private mode: 'none' | 'reveal' | 'collection' | 'settings' | 'ending' = 'none';
   private readonly root = document.createElement('div');
   private queue: { tier: number; body: Body; wait: number }[] = [];
   private placed: { e: HTMLElement; x: number; y: number }[] = [];
@@ -39,7 +41,7 @@ export class Screens {
   /** How close the run came to the next material. Empty when it was far. */
   private almost = '';
   private counter: { wheels: Wheels; time: number } | null = null;
-  private showing: { tier: number; body: Body } | null = null;
+  private showing: Body | null = null;
 
   constructor(private readonly stage: Stage, private readonly showcase: Showcase, private readonly game: Game, private readonly options: ScreenOptions) {
     this.root.className = 'screen';
@@ -49,14 +51,17 @@ export class Screens {
       if (performance.now() - this.openTime < GUARD) return;
       if (this.mode === 'reveal') this.endReveal();
       else if (this.mode === 'collection') this.toggleCollection();
+      else if (this.mode === 'settings') this.close();
       else if (this.mode === 'ending') { this.close(); this.options.restart(); }
     });
     window.addEventListener('resize', () => this.place());
   }
 
   /** The game stands still. The pile keeps moving behind the ending. */
-  get paused(): boolean { return this.mode === 'reveal' || this.mode === 'collection'; }
+  get paused(): boolean { return this.open && this.mode !== 'ending'; }
   get open(): boolean { return this.mode !== 'none'; }
+  /** The music goes dull behind a screen, but not in the settings, where the player listens to it. */
+  get covered(): boolean { return this.open && this.mode !== 'settings'; }
 
   react(events: GameEvent[]): void {
     for (const e of events) {
@@ -84,12 +89,12 @@ export class Screens {
     }
   }
 
-  // ---- the three screens
+  // ---- the screens
 
   private reveal(tier: number, body: Body): void {
     const from = this.placeOf(body), { name, line } = MATERIALS[tier];
     this.start('reveal');
-    this.showing = { tier, body };
+    this.showing = body;
     this.showcase.show([{ tier, at: CENTRE, from: from ?? undefined }], 0.86);
     this.text('soft', SCREEN.discovered, 0, 10.4, 0.4, 0.35);
     this.text('name', name, 0, 3.35, 1.05, 0.5);
@@ -99,10 +104,8 @@ export class Screens {
   }
 
   private endReveal(): void {
-    const { tier, body } = this.showing!;
-    this.showcase.hide(this.options.goesTo(tier) ?? this.placeOf(body) ?? undefined);
+    this.showcase.hide(this.placeOf(this.showing!) ?? undefined);
     this.close(false);
-    this.options.revealed(tier);
   }
 
   toggleCollection(): void {
@@ -130,6 +133,29 @@ export class Screens {
     });
   }
 
+  /** Only the loudness of the music and of the sounds. */
+  toggleSettings(): void {
+    if (this.mode === 'settings') { this.close(); return; }
+    if (this.mode !== 'none' || this.game.over) return;
+    this.start('settings');
+    this.showcase.show([], 0.8);
+    this.text('name', SCREEN.volume, 0, 8.6, 0.8, 0);
+    (['music', 'sounds'] as const).forEach((kind, i) => {
+      const y = 6.4 - 2.3 * i, slider = document.createElement('input');
+      this.text('line', kind, 0, y, 0.46, 0.05);
+      slider.type = 'range';
+      slider.min = '0'; slider.max = '100';
+      slider.value = String(Math.round(this.options.volume[kind] * 100));
+      slider.setAttribute('aria-label', kind);
+      const show = (): void => slider.style.setProperty('--full', `${slider.value}%`);
+      show();
+      slider.addEventListener('input', () => { show(); this.options.setVolume(kind, Number(slider.value) / 100); });
+      slider.addEventListener('change', () => { if (kind === 'sounds') this.options.sample(); });
+      slider.addEventListener('click', (e) => e.stopPropagation());
+      this.add(slider, 0, y - 0.95);
+    });
+  }
+
   private ending(): void {
     const { game } = this, { best, record } = this.options.finish();
     this.start('ending');
@@ -152,7 +178,7 @@ export class Screens {
     return this.game.world.bodies.includes(body) ? { ...centroid(body), r: TIER_RADIUS[body.tier] } : null;
   }
 
-  private start(mode: 'reveal' | 'collection' | 'ending'): void {
+  private start(mode: 'reveal' | 'collection' | 'settings' | 'ending'): void {
     this.mode = mode;
     this.root.innerHTML = '';
     this.root.dataset.mode = mode;

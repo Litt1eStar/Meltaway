@@ -5,8 +5,9 @@ import * as voices from './voices';
 
 const LOUDNESS = 1.5;
 
-/** Room sound, limiter and volume. Returns the point where voices connect. */
-export function mixer(ctx: BaseAudioContext): { input: GainNode; volume: GainNode } {
+/** Room sound and limiter. Voices connect to `input`. `sounds` is their loudness after the limiter. Everything ends in `volume`. */
+export function mixer(ctx: BaseAudioContext): { input: GainNode; sounds: GainNode; volume: GainNode } {
+  const sounds = ctx.createGain();
   const input = ctx.createGain(), volume = ctx.createGain(), limit = ctx.createDynamicsCompressor(), room = ctx.createConvolver(), wet = ctx.createGain();
   const seconds = 1.6, echo = ctx.createBuffer(2, ctx.sampleRate * seconds, ctx.sampleRate);
   for (let c = 0; c < 2; c++) {
@@ -30,9 +31,9 @@ export function mixer(ctx: BaseAudioContext): { input: GainNode; volume: GainNod
     const u = i / 256 - 2, a = Math.abs(u);
     return a < 0.6 ? u : Math.sign(u) * (0.6 + 0.35 * Math.tanh((a - 0.6) / 0.35));
   });
-  limit.connect(volume).connect(half).connect(ceiling).connect(ctx.destination);
+  limit.connect(sounds).connect(volume).connect(half).connect(ceiling).connect(ctx.destination);
   volume.gain.value = 0.7;
-  return { input, volume };
+  return { input, sounds, volume };
 }
 
 /** Merges into this tier or higher get the short silence and the heavy hit. */
@@ -106,32 +107,39 @@ export function playMerge(ctx: BaseAudioContext, input: GainNode, baked: Baked, 
   if (step > 0) voices.chain(ctx, music, at + 0.03, step);
 }
 
+export type Loud = 'music' | 'sounds';
+/** The music slider has some room above its usual place, 0.7. The sounds are at their best at 1. */
+const gainOf = (kind: Loud, v: number): number => (kind === 'music' ? v / 0.7 : v) ** 2;
+
 /** Turns game events into sound. Browsers only allow sound after the first touch. */
 export class Sound {
   private ctx: AudioContext | null = null;
   private input: GainNode | null = null;
-  private volume: GainNode | null = null;
+  private loudness: { music: GainNode; sounds: GainNode } | null = null;
   private baked: Baked | null = null;
   private music: Music | null = null;
   private hum: { gain: GainNode; tone: OscillatorNode[] } | null = null;
-  private muted = false;
   private lastImpact = 0;
   private lastTick = 0;
   private nextBeat = 0;
   private streak = -1;
   private lastMerge = -9;
 
-  constructor() {
+  /** 0 to 1, chosen by the player. */
+  constructor(readonly volume: Record<Loud, number>) {
     bakeAhead();
     const wake = (): void => {
-      if (this.muted) return;
       if (!this.ctx) {
         this.ctx = new AudioContext({ latencyHint: 'interactive' });
-        ({ input: this.input, volume: this.volume } = mixer(this.ctx));
+        const { input, sounds, volume } = mixer(this.ctx), music = this.ctx.createGain();
+        this.input = input;
+        music.connect(volume);
+        this.loudness = { music, sounds };
+        for (const kind of ['music', 'sounds'] as const) this.loudness[kind].gain.value = gainOf(kind, this.volume[kind]);
         this.baked = bakeAll(this.ctx);
         this.hum = this.startHum(this.ctx, this.input);
         // After the limiter of the effects, so the music never changes how a merge sounds.
-        this.music = new Music(this.ctx, this.volume);
+        this.music = new Music(this.ctx, music);
       }
       if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
     };
@@ -151,15 +159,20 @@ export class Sound {
     return { gain, tone };
   }
 
-  mute(off: boolean): void {
-    this.muted = off;
-    if (this.volume && this.ctx) this.volume.gain.setTargetAtTime(off ? 0 : 0.7, this.ctx.currentTime, 0.03);
+  setVolume(kind: Loud, value: number): void {
+    this.volume[kind] = value;
+    if (this.loudness && this.ctx) this.loudness[kind].gain.setTargetAtTime(gainOf(kind, value), this.ctx.currentTime, 0.03);
+  }
+
+  /** One merge, to hear the chosen loudness. */
+  sample(): void {
+    if (this.ctx && this.input && this.baked) playMerge(this.ctx, this.input, this.baked, this.ctx.currentTime, 4, 0);
   }
 
   /** `still` is true while a screen covers the game. */
   react(events: GameEvent[], danger: number, near: number, still: boolean): void {
     const { ctx, input, baked, hum, music } = this;
-    if (!ctx || !input || !baked || !hum || !music || this.muted || ctx.state !== 'running') return;
+    if (!ctx || !input || !baked || !hum || !music || ctx.state !== 'running') return;
     const t = ctx.currentTime;
     music.mood(danger, still);
     music.update();
@@ -196,19 +209,19 @@ export class Sound {
 
   /** The score is counting. `fast` is 0 to 1. */
   tick(fast: number): void {
-    if (!this.ctx || !this.input || !this.baked || this.muted || this.ctx.currentTime - this.lastTick < 0.045) return;
+    if (!this.ctx || !this.input || !this.baked || this.ctx.currentTime - this.lastTick < 0.045) return;
     this.lastTick = this.ctx.currentTime;
     play(this.ctx, this.input, this.lastTick, this.baked.plip[0], 0.035 + 0.03 * fast, 2.3 + 0.7 * fast);
   }
 
   /** A loose drop fell back into its blob. */
   plip(): void {
-    if (this.ctx && this.input && this.baked && !this.muted) play(this.ctx, this.input, this.ctx.currentTime, any(this.baked.plip), 0.16, 1.3 + Math.random() * 0.5);
+    if (this.ctx && this.input && this.baked) play(this.ctx, this.input, this.ctx.currentTime, any(this.baked.plip), 0.16, 1.3 + Math.random() * 0.5);
   }
 
   /** A discovery is shown: its own sound again, with bells. */
   shine(tier: number): void {
-    if (!this.ctx || !this.input || this.muted) return;
+    if (!this.ctx || !this.input) return;
     const soft = this.ctx.createGain(), t = this.ctx.currentTime;
     soft.gain.value = 0.55;
     soft.connect(this.input);
@@ -218,7 +231,7 @@ export class Sound {
 
   restart(): void {
     this.music?.restart();
-    if (!this.ctx || !this.input || !this.baked || this.muted) return;
+    if (!this.ctx || !this.input || !this.baked) return;
     this.streak = -1;
     // The old pile pops away from bottom to top.
     for (let i = 0; i < 7; i++) play(this.ctx, this.input, this.ctx.currentTime + i * 0.045, any(this.baked.plip), 0.2, 0.7 + i * 0.13);

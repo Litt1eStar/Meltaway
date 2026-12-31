@@ -12,8 +12,9 @@ export const memory = {
   set(key: string, value: string): void { try { localStorage.setItem(`meld-${key}`, value); } catch { /* not important */ } },
 };
 
-const SOUND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h3.500L12 18V6L7.500 10Z"/><path class="on" d="M15.500 9.500a3.500 3.500 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/><path class="off" d="m16 10 4 4m0-4-4 4"/></svg>';
-const SHELF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><g class="on"><circle cx="7.5" cy="7.5" r="3"/><circle cx="16.5" cy="7.5" r="3"/><circle cx="7.5" cy="16.5" r="3"/><circle cx="16.5" cy="16.5" r="3"/></g><path class="off" d="m6 6 12 12M18 6 6 18"/></svg>';
+const CROSS = '<path class="off" d="m6 6 12 12M18 6 6 18"/>';
+const SETTINGS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><g class="on"><path d="M3.5 8H12M18 8h2.5M3.5 16H6M12 16h8.5"/><circle cx="15" cy="8" r="2.8"/><circle cx="9" cy="16" r="2.8"/></g>${CROSS}</svg>`;
+const SHELF = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><g class="on"><circle cx="7.5" cy="7.5" r="3"/><circle cx="16.5" cy="7.5" r="3"/><circle cx="7.5" cy="16.5" r="3"/><circle cx="16.5" cy="16.5" r="3"/></g>${CROSS}</svg>`;
 
 const make = (parent: HTMLElement, tag: string, name: string): HTMLElement => {
   const e = document.createElement(tag);
@@ -23,10 +24,10 @@ const make = (parent: HTMLElement, tag: string, name: string): HTMLElement => {
 };
 
 export interface HudOptions {
-  mute(off: boolean): void;
   /** The score is counting. `fast` is 0 to 1. */
   tick(fast: number): void;
   collection(): void;
+  settings(): void;
 }
 
 /** Score, best, next label, buttons and hint. Everything else is drawn in the world. */
@@ -55,26 +56,16 @@ export class Hud {
     for (let i = 0; i < 10; i++) this.pops.push(make(this.root, 'div', 'pop'));
 
     const buttons = make(this.root, 'div', 'buttons');
-    const toggle = (icon: string, label: string, on: boolean, change: (on: boolean) => void): void => {
-      const b = make(buttons, 'button', 'toggle');
+    const button = (name: string, icon: string, label: string, press: () => void): HTMLElement => {
+      const b = make(buttons, 'button', name);
       b.innerHTML = icon;
       b.setAttribute('aria-label', label);
       b.title = label;
-      b.setAttribute('aria-pressed', String(on));
-      b.addEventListener('click', () => {
-        const now = b.getAttribute('aria-pressed') !== 'true';
-        b.setAttribute('aria-pressed', String(now));
-        change(now);
-      });
+      b.addEventListener('click', press);
+      return b;
     };
-    const quiet = memory.get('mute') === '1';
-    options.mute(quiet);
-    const shelf = make(buttons, 'button', 'toggle shelf');
-    shelf.innerHTML = SHELF;
-    shelf.setAttribute('aria-label', 'Collection');
-    shelf.title = 'Collection';
-    shelf.addEventListener('click', () => options.collection());
-    toggle(SOUND, 'Sound', !quiet, (v) => { memory.set('mute', v ? '0' : '1'); options.mute(!v); });
+    button('shelf', `${SHELF}<span>${letters('collection')}</span>`, 'Collection', () => options.collection());
+    button('settings', SETTINGS, 'Volume settings', () => options.settings());
 
     this.restart();
     this.place();
@@ -187,6 +178,7 @@ export class Hud {
     style.setProperty('--right', `${window.innerWidth - b.x}px`);
     style.setProperty('--top', `${Math.max(8, a.y)}px`);
     style.setProperty('--unit', `${unit}px`);
+    style.setProperty('--floor', `${this.stage.toPixels(0, -1.12).y}px`);
     style.setProperty('--middle', `${this.stage.toPixels(0, config.lineY * 0.6).y}px`);
   }
 }

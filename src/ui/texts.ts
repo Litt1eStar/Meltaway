@@ -13,6 +13,6 @@ export const MATERIALS: { name: string; line: string }[] = [
   { name: 'aurora', line: 'two of them turn into pure light' },
 ];
 
-export const SCREEN = { discovered: 'new material', goOn: 'tap to go on', pick: 'tap one to learn more', locked: 'make it once to unlock it' };
+export const SCREEN = { discovered: 'new material', goOn: 'tap to go on', pick: 'tap one to learn more', locked: 'make it once to unlock it', volume: 'volume' };
 export const ENDING = { record: 'new best', chain: 'longest chain', again: 'tap to play again' };
 export const missing = (merges: number, name: string): string => (merges === 1 ? `one merge away from ${name}` : `${merges} merges away from ${name}`);

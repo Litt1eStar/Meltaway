@@ -4,8 +4,6 @@ import { onSwap } from '../game/launcher';
 export interface PointerTarget {
   toWorld(clientX: number, clientY: number): { x: number; y: number };
   aim(angle: number): void;
-  /** The player touches the screen or moves the mouse. */
-  busy(): void;
   shoot(): void;
   swap(): void;
 }
@@ -26,7 +24,6 @@ export function listenToPointer(element: HTMLElement, target: PointerTarget): Po
 
   const point = (e: PointerEvent): void => {
     const { x, y } = target.toWorld(e.clientX, e.clientY);
-    target.busy();
     onSlot = onSwap(x, y);
     state.aiming = !onSlot;
     if (state.aiming) target.aim(Math.atan2(x, config.launcherY - y));

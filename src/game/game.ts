@@ -44,8 +44,6 @@ export interface Game {
   highest: number;
   /** Longest chain of this run. */
   longest: number;
-  /** The run cannot end. For the tutorial. */
-  safe: boolean;
   over: boolean;
   /** How close two matching blobs are to merging, 0 to 1. 0 when the pile is still. */
   near: number;
@@ -173,8 +171,7 @@ export function createGame(seed: number, known = TOP_TIER): Game {
       longest = Math.max(longest, seconds);
     }
     game.danger = Math.max(0, Math.min(1, (longest - config.warnAfter) / (config.loseAfter - config.warnAfter)));
-    if (game.safe) game.danger = 0;
-    if (longest < config.loseAfter || game.safe) return;
+    if (longest < config.loseAfter) return;
     game.over = true;
     events.push({ type: 'over' });
   };
@@ -196,7 +193,6 @@ export function createGame(seed: number, known = TOP_TIER): Game {
     known,
     highest: start(known),
     longest: 0,
-    safe: false,
     over: false,
     near: 0,
     blend: 1,

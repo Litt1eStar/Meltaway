@@ -12,7 +12,7 @@ A step is ticked when it is verified. Branch: `feat/discovery-music`. Agreed wit
 
 One `Showcase` (veil and big blobs drawn in the world) serves the reveal, the collection and the ending. Texts are page elements on top.
 
-## 3. Tutorial, first game only
+## 3. Tutorial, first game only (removed later, see below)
 - [x] Rules in `src/game/tutorial.ts`, without a screen. Steps: `shoot` (one water waits, only water is loaded, until honey is made), `keep` (honey flies into the launcher, a water waits, only keeping is possible), `match` (only water, until a second honey is made), `back` (only taking honey back is possible), `finish` (honey until metal is made)
 - [x] A ghost hand shows each move, with the real aiming dots. No text except "skip". A wrong shot never blocks it
 - [x] `?new` in the address forgets everything, to test it again
@@ -37,7 +37,14 @@ One `Showcase` (veil and big blobs drawn in the world) serves the reveal, the co
 
 **The WebGPU freeze seen in earlier tests** happens only when one tab goes from the forced WebGL version (`?gl=1`) to WebGPU. It ends by itself. Players never do this. Tests must open WebGPU first.
 
+## After the user's review
+- [x] Tutorial removed: too hard to use. The start screen shows two short hints instead
+- [x] Collection button with its name, under the container. It was hidden during the tutorial
+- [x] Settings button: only two sliders, music and sounds. Saved on the device. It replaces the sound on/off button, 0 is silent
+- [x] Music louder
+- [x] The developer panel and the speed label only open with `?tune`
+
 ## Gate: your review
-- [ ] Tutorial, discoveries and collection
+- [ ] Collection and discoveries
 - [ ] Music and ending
 - [ ] iPhone XR speed
