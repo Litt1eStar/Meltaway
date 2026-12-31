@@ -1,8 +1,8 @@
-# Meld: Project Instructions
+# Meltaway: Project Instructions
 
 The single source of truth for every agent on this project. Tool-specific files such as `CLAUDE.md` only point here.
 
-**Meld** (working title) is a browser game where you shoot soft blobs into a container. Matching blobs melt together and become the next material. It is a technical-art showpiece: the squish, the shaders and the feel are the product.
+**Meltaway** is a browser game where you shoot soft blobs into a container. Matching blobs melt together and become the next material. It is a technical-art showpiece: the squish, the shaders and the feel are the product.
 
 ## Read first
 

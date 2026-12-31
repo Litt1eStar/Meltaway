@@ -11,7 +11,7 @@
 .hud .keep { right: calc(var(--right) + var(--unit) * 2.2); }
 .hud .hint .second { color: var(--soft); --size: clamp(12px, calc(var(--unit) * .29), 17px); }
 .hud .hint { position: absolute; left: 0; right: 0; top: var(--middle); display: grid; justify-items: center; gap: 26px; transform: translateY(-50%); transition: opacity .5s, transform .5s cubic-bezier(.4, 0, .2, 1); color: #c3cfec; --size: clamp(14px, calc(var(--unit) * .36), 20px); }
-.hud .hint .logo { color: #f3f6ff; --size: clamp(54px, calc(var(--unit) * 1.7), 96px); }
+.hud .hint .logo { color: #f3f6ff; --size: clamp(40px, calc(var(--unit) * 1.45), 82px); }
 .hud .hint.gone { opacity: 0; transform: translateY(-62%); }
 .hud .pop { position: absolute; opacity: 0; display: flex; align-items: center; gap: 8px; color: #fff; filter: drop-shadow(0 0 2px #04061499) drop-shadow(0 1px 7px #040614cc); }
 .hud .pop i { color: #ffd59a; }

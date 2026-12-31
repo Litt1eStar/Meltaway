@@ -52,7 +52,7 @@ export class Hud {
   constructor(private readonly stage: Stage, private readonly game: Game, private readonly options: HudOptions) {
     this.next.innerHTML = letters('next');
     this.keep.innerHTML = letters('keep');
-    this.hint.innerHTML = `<div class="logo">${letters('meld', 1.5)}</div><div class="words"><div>${letters(matchMedia('(pointer: coarse)').matches ? 'slide to aim, lift to shoot' : 'aim, then click to shoot')}</div><div class="second">${letters('tap the blob on top to keep it for later')}</div></div>`;
+    this.hint.innerHTML = `<div class="logo">${letters('meltaway', 1.5)}</div><div class="words"><div>${letters(matchMedia('(pointer: coarse)').matches ? 'slide to aim, lift to shoot' : 'aim, then click to shoot')}</div><div class="second">${letters('tap the blob on top to keep it for later')}</div></div>`;
     for (let i = 0; i < 10; i++) this.pops.push(make(this.root, 'div', 'pop'));
 
     const buttons = make(this.root, 'div', 'buttons');

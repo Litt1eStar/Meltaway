@@ -1,6 +1,6 @@
-# Meld: Design Document
+# Meltaway: Design Document
 
-*"Meld" is a working title. Date: 2026-12-31. Version 3 (hyper-real look, section 0). Status: direction and sound approved, all ten materials waiting for review.*
+*The name is Meltaway. "Meld" was the working title, and saved scores still use it as a prefix. Date: 2026-12-31. Version 3 (hyper-real look, section 0). Status: direction and sound approved, all ten materials waiting for review.*
 
 ## 0. Version 3: hyper-real
 
@@ -36,7 +36,7 @@ This section replaces anything below that disagrees with it.
 
 ## 1. Summary
 
-Meld is a cozy drop and merge game that runs in the browser. You aim from the top centre of a container and shoot soft blobs into it. They squash, bulge and press flat against each other. When two of the same kind touch, they melt together and transform into the next material.
+Meltaway is a cozy drop and merge game that runs in the browser. You aim from the top centre of a container and shoot soft blobs into it. They squash, bulge and press flat against each other. When two of the same kind touch, they melt together and transform into the next material.
 
 There are no characters and no drawn art. **The materials are the stars:** water, honey, liquid metal and more, all made with shaders, simulation and particles.
 
@@ -110,7 +110,7 @@ Making tier *n* gives `n × (n + 1) / 2` points. Merges in the same chain add a 
 
 ### 2.7 Our own identity
 
-This is a well-known genre, and *Slime Merge* was a reference for the squeeze. Meld has its own name, tiers and look. Aiming from the top is now something the two games share. Ours differs by using one fixed power and bank shots instead of pull-back charging, and it has no faces and no shake power.
+This is a well-known genre, and *Slime Merge* was a reference for the squeeze. Meltaway has its own name, tiers and look. Aiming from the top is now something the two games share. Ours differs by using one fixed power and bank shots instead of pull-back charging, and it has no faces and no shake power.
 
 I only saw three still frames of that video, so I cannot claim to match its motion. We will tune the squish together with sliders.
 
