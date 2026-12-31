@@ -116,14 +116,14 @@ export const storm: Material = (s) => {
     const n = noise(q).r, thick = smoothstep(0.34, 0.78, n);
     // A cloud is bright where it is thinner toward the lamp.
     const sun = n.sub(noise(q.add(vec2(-0.028, 0.04))).r).mul(4.2).add(0.42).clamp(0.05, 1.4).mul(cloudLit);
-    c = mix(c, vec3(0.085, 0.15, 0.37).mul(sun).mul(shade).add(vec3(0.3, 0.46, 1).mul(flicker).mul(n.mul(n)).mul(2.6)), thick.mul(0.86));
+    c = mix(c, vec3(0.055, 0.095, 0.25).mul(sun).mul(shade).add(vec3(0.2, 0.36, 1).mul(flicker).mul(n.mul(n).mul(n)).mul(1.5)), thick.mul(0.86));
   };
   layer(1.1, 0.7, 0.5);
   const p07 = place(s, 0.7);
   const path = noise(p07.mul(0.062).add(vec2(dice.mul(3.7), dice.mul(1.9)))), fine = noise(p07.mul(0.3)).g;
   const bolt = abs(path.r.add(fine.sub(0.5).mul(0.06)).sub(0.5));
-  c = c.add(vec3(0.75, 0.84, 1).mul(exp(bolt.mul(-130)).mul(11).add(exp(bolt.mul(-22)).mul(1.5))).mul(smoothstep(0.24, 0.45, path.g)).mul(flicker));
-  layer(0.6, -1.1, 0.8);
+  c = c.add(vec3(0.75, 0.84, 1).mul(exp(bolt.mul(-95)).mul(16).add(vec3(0.35, 0.55, 1).mul(exp(bolt.mul(-20)).mul(2.6)))).mul(smoothstep(0.24, 0.45, path.g)).mul(flicker));
+  layer(0.6, -1.1, 0.7);
   layer(0.12, 1.5, 1.1);
   return polish(s, c, 0.04);
 };

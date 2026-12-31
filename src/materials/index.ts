@@ -80,8 +80,15 @@ export function finish(material: THREE.NodeMaterial, light: Node, solid: number)
 /** The blob that may end the run glows red from its edge, breathing like the losing line. */
 function build(color: Node, s: Surface): THREE.MeshBasicNodeMaterial {
   const material = new THREE.MeshBasicNodeMaterial();
-  const alarm: Node = userData('alarm', 'float'), glow = pow(s.edge, 3).mul(1.5).add(0.1).mul(alarm).mul(sin(time.mul(7)).mul(0.22).add(0.78));
-  finish(material, color.add(vec3(1, 0.17, 0.05).mul(glow)), 1);
+  const alarm: Node = userData('alarm', 'float');
+  finish(material, (Fn(() => {
+    const out = vec3(color).toVar();
+    // Calm blobs skip it.
+    If(alarm.greaterThan(0.002), () => {
+      out.addAssign(vec3(1, 0.17, 0.05).mul(pow(s.edge, 3).mul(1.5).add(0.1)).mul(alarm).mul(sin(time.mul(7)).mul(0.22).add(0.78)));
+    });
+    return out;
+  }) as Node)(), 1);
   return material;
 }
 

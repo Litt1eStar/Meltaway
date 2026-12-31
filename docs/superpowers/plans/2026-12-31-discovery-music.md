@@ -26,7 +26,7 @@ One `Showcase` (veil and big blobs drawn in the world) serves the reveal, the co
 
 ## 6. Stronger chains
 - [x] From the fifth merge in a chain, the new blob also clears small blobs around it: up to jade at 5, up to pearl from 6. Storm upgrades one more blob for each merge in the chain
-- [ ] The simulated skilled player lasts clearly longer than the careless one (now 148 against 135 shots)
+- Dropped on 2027-01-01, see `2027-01-01-make-it-perfect.md`: the simulated skilled player lasts clearly longer than the careless one (148 against 135 shots). Skill shows in the score
 
 ## Results
 **Chains**, 32 simulated games per player on the same seeds, shots per game: no reward 133 careless and 144 skilled; reward from the third merge 146 and 151; reward from the fifth 143 and 157 (each about +-4). The gap of 14 instead of 11 is within the noise, so that step is **not** passed. Short chains happen by luck, so rewarding them helps careless play most.
@@ -47,7 +47,7 @@ One `Showcase` (veil and big blobs drawn in the world) serves the reveal, the co
 ## Gate: your review
 - [x] Collection and discoveries
 - [x] Music and ending. The user: "looking great and perfect"
-- [ ] iPhone XR speed
+- [x] iPhone XR speed. The user: "working really smooth". Not measured in numbers
 
 ## Opening (asked for by the user after publishing)
 - [x] Loading screen with one drop that grows while the game loads
