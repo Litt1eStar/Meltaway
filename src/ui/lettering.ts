@@ -29,8 +29,16 @@ const SHAPES: Record<string, [width: number, path: string]> = {
   z: [6.8, 'M.3 5H6.8L0 14H7'],
 };
 
+const LETTERS_CACHE = new Map<string, string>();
+
 /** Text as a small picture. `weight` is the stroke thickness for a letter height of 14. */
 export function letters(text: string, weight = 1.7, gap = 3): string {
+  const cacheable = text.length <= 16;
+  const key = cacheable ? `${weight}|${gap}|${text}` : '';
+  if (cacheable) {
+    const hit = LETTERS_CACHE.get(key);
+    if (hit !== undefined) return hit;
+  }
   let x = weight / 2, shapes = '';
   for (const ch of text) {
     if (ch === ' ') { x += 5; continue; }
@@ -39,5 +47,7 @@ export function letters(text: string, weight = 1.7, gap = 3): string {
     x += width + gap;
   }
   const w = x - gap + weight / 2;
-  return `<svg viewBox="0 ${-weight / 2} ${w.toFixed(1)} ${18 + weight}" style="aspect-ratio:${w.toFixed(1)}/${18 + weight}" fill="none" stroke="currentColor" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes}</svg>`;
+  const svg = `<svg viewBox="0 ${-weight / 2} ${w.toFixed(1)} ${18 + weight}" style="aspect-ratio:${w.toFixed(1)}/${18 + weight}" fill="none" stroke="currentColor" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes}</svg>`;
+  if (cacheable && LETTERS_CACHE.size < 256) LETTERS_CACHE.set(key, svg);
+  return svg;
 }

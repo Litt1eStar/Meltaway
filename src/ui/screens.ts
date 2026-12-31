@@ -213,14 +213,16 @@ export class Screens {
   private add(e: HTMLElement, x: number, y: number): void {
     this.root.appendChild(e);
     this.placed.push({ e, x, y });
-    this.place();
+    this.placeOne(e, x, y);
+  }
+
+  private placeOne(e: HTMLElement, x: number, y: number): void {
+    const p = this.stage.toPixels(x, y);
+    e.style.left = `${p.x}px`;
+    e.style.top = `${p.y}px`;
   }
 
   private place(): void {
-    for (const { e, x, y } of this.placed) {
-      const p = this.stage.toPixels(x, y);
-      e.style.left = `${p.x}px`;
-      e.style.top = `${p.y}px`;
-    }
+    for (const { e, x, y } of this.placed) this.placeOne(e, x, y);
   }
 }

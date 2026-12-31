@@ -9,33 +9,52 @@ type Random = () => number;
 
 function bubble(out: Float32Array, rate: number, start: number, pitch: number, loud: number, fade: number, rise: number): void {
   const from = Math.floor(start * rate), count = Math.min(out.length - from, Math.floor(fade * 7 * rate));
-  let phase = 0;
+  const invRate = 1 / rate, invFade = 1 / fade, invAttack = 1 / 0.0012;
+  const phaseStep = 2 * Math.PI * pitch * invRate;
+  const decay = Math.exp(-invRate * invFade);
+  const attackEnd = Math.min(count, Math.ceil(0.0012 * rate));
+  let phase = 0, env = loud;
   for (let i = 0; i < count; i++) {
-    const t = i / rate;
-    phase += (2 * Math.PI * pitch * (1 + rise * Math.min(t / fade, 3))) / rate;
-    out[from + i] += Math.sin(phase) * loud * Math.min(1, t / 0.0012) * Math.exp(-t / fade);
+    const t = i * invRate;
+    const ratio = t * invFade;
+    phase += phaseStep * (1 + rise * (ratio < 3 ? ratio : 3));
+    const gain = i < attackEnd ? env * t * invAttack : env;
+    out[from + i] += Math.sin(phase) * gain;
+    env *= decay;
   }
 }
 
 /** Soft noise with a moving tone, like two wet surfaces sliding. */
 function slide(out: Float32Array, rate: number, random: Random, start: number, length: number, loud: number, low: number, high: number): void {
   const from = Math.floor(start * rate), count = Math.min(out.length - from, Math.floor(length * rate));
+  const invCount = 1 / count, grainChance = 90 / rate, twoPiOverRate = (2 * Math.PI) / rate, span = high - low;
   let a = 0, b = 0, grain = 0;
   for (let i = 0; i < count; i++) {
-    const k = i / count, tone = low + (high - low) * Math.sin(k * Math.PI), f = Math.min(0.9, (2 * Math.PI * tone) / rate);
+    const s = Math.sin(i * invCount * Math.PI);
+    const tone = low + span * s;
+    const f0 = tone * twoPiOverRate;
+    const f = f0 < 0.9 ? f0 : 0.9;
     // The surface sticks and slips many times, so the noise is uneven.
-    if (random() < 90 / rate) grain = 0.25 + random();
+    if (random() < grainChance) grain = 0.25 + random();
     grain += (0.3 - grain) * 0.002;
     b += f * a; a += f * (random() * 2 - 1 - b - 0.7 * a);
-    out[from + i] += a * loud * grain * Math.sin(k * Math.PI) ** 1.5;
+    out[from + i] += a * loud * grain * s * Math.sqrt(s);
   }
 }
 
 function finish(out: Float32Array, rate: number, peak: number): Float32Array {
+  const len = out.length;
   let top = 1e-6;
-  for (const v of out) top = Math.max(top, Math.abs(v));
+  for (let i = 0; i < len; i++) {
+    const a = out[i] < 0 ? -out[i] : out[i];
+    if (a > top) top = a;
+  }
+  const scale = peak / top;
   const end = Math.floor(0.012 * rate);
-  for (let i = 0; i < out.length; i++) out[i] = (out[i] / top) * peak * Math.min(1, (out.length - 1 - i) / end);
+  const bodyEnd = Math.max(0, len - end);
+  for (let i = 0; i < bodyEnd; i++) out[i] *= scale;
+  const invEnd = end > 0 ? 1 / end : 0;
+  for (let i = bodyEnd; i < len; i++) out[i] *= scale * (len - 1 - i) * invEnd;
   return out;
 }
 
@@ -74,13 +93,18 @@ export function plip(rate: number, seed: number): Float32Array {
 
 /** The heavy hit under a big merge. It sinks from a punch into a rumble that is felt more than heard. */
 export function boom(rate: number, size: number): Float32Array {
-  const out = new Float32Array(Math.floor((0.6 + 0.8 * size) * rate));
-  let phase = 0;
-  for (let i = 0; i < out.length; i++) {
-    const t = i / rate, pitch = 38 + 12 * (1 - size) + 125 * Math.exp(-t / 0.032);
-    phase += (2 * Math.PI * pitch) / rate;
+  const len = Math.floor((0.6 + 0.8 * size) * rate), out = new Float32Array(len);
+  const invRate = 1 / rate, twoPiOverRate = 2 * Math.PI * invRate, basePitch = 38 + 12 * (1 - size);
+  const pitchDecay = Math.exp(-invRate / 0.032), envDecay = Math.exp(-invRate / (0.16 + 0.24 * size));
+  const attackEnd = Math.min(len, Math.ceil(0.002 * rate)), invAttack = 1 / 0.002;
+  let phase = 0, pitchEnv = 125, env = 1;
+  for (let i = 0; i < len; i++) {
+    phase += (basePitch + pitchEnv) * twoPiOverRate;
     // Bending the wave adds overtones, so small speakers can play it too.
-    out[i] = Math.tanh(Math.sin(phase) * 2.6) * Math.min(1, t / 0.002) * Math.exp(-t / (0.16 + 0.24 * size));
+    const gain = i < attackEnd ? env * (i * invRate * invAttack) : env;
+    out[i] = Math.tanh(Math.sin(phase) * 2.6) * gain;
+    pitchEnv *= pitchDecay;
+    env *= envDecay;
   }
   return finish(out, rate, 0.95);
 }

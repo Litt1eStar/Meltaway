@@ -110,6 +110,7 @@ export function playMerge(ctx: BaseAudioContext, input: GainNode, baked: Baked, 
 export type Loud = 'music' | 'sounds';
 /** The music slider has some room above its usual place, 0.7. The sounds are at their best at 1. */
 const gainOf = (kind: Loud, v: number): number => (kind === 'music' ? v / 0.7 : v) ** 2;
+const HUM_RATIOS = [1, 1.503, 2.01];
 
 /** Turns game events into sound. Browsers only allow sound after the first touch. */
 export class Sound {
@@ -124,6 +125,7 @@ export class Sound {
   private nextBeat = 0;
   private streak = -1;
   private lastMerge = -9;
+  private lastNear = -1;
 
   /** 0 to 1, chosen by the player. */
   constructor(readonly volume: Record<Loud, number>) {
@@ -155,7 +157,7 @@ export class Sound {
     const gain = ctx.createGain();
     gain.gain.value = 0;
     gain.connect(out);
-    const tone = [1, 1.503, 2.01].map((k) => { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 130 * k; o.connect(gain); o.start(); return o; });
+    const tone = HUM_RATIOS.map((k) => { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 130 * k; o.connect(gain); o.start(); return o; });
     return { gain, tone };
   }
 
@@ -199,8 +201,12 @@ export class Sound {
         if (e.kind === 'upgrade') e.targets.forEach((_, i) => play(ctx, input, t + 0.2 + 0.13 * i, any(baked.squish[1]), 0.4, 1.25 + 0.25 * i));
       }
     }
-    hum.gain.gain.setTargetAtTime(0.055 * near * near, t, near > 0 ? 0.05 : 0.025);
-    hum.tone.forEach((o, i) => o.frequency.setTargetAtTime([1, 1.503, 2.01][i] * (120 + 90 * near), t, 0.05));
+    if (near !== this.lastNear) {
+      this.lastNear = near;
+      hum.gain.gain.setTargetAtTime(0.055 * near * near, t, near > 0 ? 0.05 : 0.025);
+      const base = 120 + 90 * near;
+      for (let i = 0; i < hum.tone.length; i++) hum.tone[i].frequency.setTargetAtTime(HUM_RATIOS[i] * base, t, 0.05);
+    }
     if (danger > 0 && t >= this.nextBeat) {
       voices.warning(ctx, input, t, danger);
       this.nextBeat = t + 0.75 - 0.25 * danger;

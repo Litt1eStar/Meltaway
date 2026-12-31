@@ -48,6 +48,7 @@ export class Hud {
   /** Points still flying to the score. */
   private flying: { points: number; left: number }[] = [];
   private bestScore = Number(memory.get('best')) || 0;
+  private lastAriaScore = -1;
 
   constructor(private readonly stage: Stage, private readonly game: Game, private readonly options: HudOptions) {
     this.next.innerHTML = letters('next');
@@ -73,21 +74,35 @@ export class Hud {
   }
 
   react(events: GameEvent[]): void {
-    for (const e of events) {
+    if (events.length === 0) return;
+    let scoreBox: DOMRect | null = null;
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i];
+      if ((e.type === 'merge' && !this.game.over) || (e.type === 'power' && e.points && !this.game.over)) {
+        scoreBox = this.score.getBoundingClientRect();
+        break;
+      }
+    }
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i];
       if (e.type === 'shoot') this.hint.classList.add('gone');
       else if (e.type === 'over') this.settle();
       else if (e.type === 'discover' && !e.ever) this.announce(e.x, e.y, MATERIALS[e.tier].name);
-      else if (e.type === 'merge' && !this.game.over) this.popup(e.x, e.y, e.points, e.chain, e.chain > 1 || e.to === 0 || e.to > 4);
-      else if (e.type === 'power' && e.points && !this.game.over) this.popup(e.x, e.y + 0.8, e.points, 1, false);
+      else if (e.type === 'merge' && !this.game.over) this.popup(e.x, e.y, e.points, e.chain, e.chain > 1 || e.to === 0 || e.to > 4, scoreBox!);
+      else if (e.type === 'power' && e.points && !this.game.over) this.popup(e.x, e.y + 0.8, e.points, 1, false, scoreBox!);
     }
   }
 
   update(dt: number): void {
-    this.flying = this.flying.filter((f) => {
-      if ((f.left -= dt) > 0) return true;
-      this.goal += f.points;
-      return false;
-    });
+    if (this.flying.length > 0) {
+      let keep = 0;
+      for (let i = 0; i < this.flying.length; i++) {
+        const f = this.flying[i];
+        if ((f.left -= dt) > 0) this.flying[keep++] = f;
+        else this.goal += f.points;
+      }
+      this.flying.length = keep;
+    }
     if (this.shown === this.goal) return;
     // Speeds up, rolls, and slows down softly. Bigger steps take a little longer.
     const before = Math.floor(this.shown), pull = 9 - Math.min(4, (this.goal - this.shown) / 40);
@@ -114,7 +129,11 @@ export class Hud {
 
   private drawScore(): void {
     this.wheels.show(this.shown);
-    this.score.setAttribute('aria-label', `Score ${this.game.score}`);
+    const s = this.game.score;
+    if (s !== this.lastAriaScore) {
+      this.lastAriaScore = s;
+      this.score.setAttribute('aria-label', `Score ${s}`);
+    }
   }
 
   private showBest(): void {
@@ -151,13 +170,13 @@ export class Hud {
   }
 
   /** Points appear at the merge, wait a moment, and fly to the score. */
-  private popup(x: number, y: number, points: number, chain: number, loud: boolean): void {
+  private popup(x: number, y: number, points: number, chain: number, loud: boolean, box: DOMRect): void {
     const e = this.pops[this.pop++ % this.pops.length], p = this.stage.toPixels(x, Math.min(y, config.lineY));
     e.innerHTML = letters(`+${points}`) + (chain > 1 ? `<i>${letters(`×${chain}`)}</i>` : '');
     e.style.left = `${p.x}px`;
     e.style.top = `${p.y}px`;
     e.style.setProperty('--size', `${loud ? Math.min(34, 15 + points * 0.3) : 12}px`);
-    const box = this.score.getBoundingClientRect(), dx = box.left + box.width / 2 - p.x, dy = box.top + box.height / 2 - p.y;
+    const dx = box.left + box.width / 2 - p.x, dy = box.top + box.height / 2 - p.y;
     const seconds = loud ? 1.05 : 0.7, full = loud ? 1 : 0.75, at = (mx: number, my: number, size: number): string => `translate(calc(-50% + ${mx}px), calc(-50% + ${my}px)) scale(${size})`;
     e.getAnimations().forEach((a) => a.cancel());
     e.animate([

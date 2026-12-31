@@ -30,6 +30,8 @@ export class Music {
   private step = 0;
   private next = -1;
   private danger = 0;
+  private lastDanger = -1;
+  private lastDull: boolean | null = null;
 
   constructor(private readonly ctx: BaseAudioContext, out: AudioNode) {
     this.bus = ctx.createGain();
@@ -68,6 +70,9 @@ export class Music {
 
   /** `danger` 0 to 1 makes it thin and tense. `dull` is for pauses and the ending. */
   mood(danger: number, dull: boolean): void {
+    if (danger === this.lastDanger && dull === this.lastDull) return;
+    this.lastDanger = danger;
+    this.lastDull = dull;
     const t = this.ctx.currentTime;
     this.danger = danger;
     this.thin.frequency.setTargetAtTime(30 + 900 * danger, t, 0.25);
