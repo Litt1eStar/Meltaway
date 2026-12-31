@@ -10,7 +10,7 @@ export const water: Material = (still) => {
   const swell = noise(still.local.mul(0.11).add(vec2(still.seed, time.mul(0.013)))).rg.sub(0.5).mul(0.11);
   const s = { ...still, normal: vec3(still.normal.xy.add(swell), still.normal.z).normalize() };
   const { light, path } = through(s, 1.333, 0.035), surface = fresnel(s.normal, 0.021);
-  let c = light.add(vec3(0.004, 0.011, 0.016)).mul(exp(vec3(0.27, 0.075, 0.035).mul(path).mul(s.radius.mul(0.7).add(0.55)).negate()));
+  let c = light.add(vec3(0.004, 0.011, 0.016)).mul(exp(vec3(0.27, 0.075, 0.035).mul(path).mul(s.radius.min(0.8).mul(0.7).add(0.55)).negate()));
   // The lamp is focused onto the far inner side.
   const far = max(dot(s.normal.xy, KEY.xy.negate()), 0);
   c = c.add(vec3(0.62, 0.86, 1).mul(pow(far, 3.4)).mul(smoothstep(1, 0.86, s.edge)).mul(1.5));

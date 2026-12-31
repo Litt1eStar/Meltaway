@@ -23,6 +23,16 @@ This section replaces anything below that disagrees with it.
 - **Powers** happen when a merge makes the material. The targets are always the nearest or touching blobs, never random. Metal pulls the nearest metal. Ink drinks touching water and honey. Lava melts touching blobs up to jade. Storm upgrades the two nearest smaller blobs. An upgraded blob does not use its own power.
 - **Cinema.** Lamps switch on at the start. The room takes the mood of the highest material. Opal and above get a camera push, a dark room and light on the merge. At the end the camera pulls away.
 
+### Discovery, lesson, music and ending (added after the third review)
+
+- **Discovery.** A new player only has water. The launcher loads a material (up to jade) once it was made. The first time ever stops the game and shows the material. The first time in a run only shows its name.
+- **Collection.** All ten materials, unknown ones as dark shadows with a lock.
+- **Lesson.** Only in the first game. A ghost hand shows shooting and keeping. It ends with the discovery of metal, or with "skip".
+- **Music.** Made in code, in the same notes as the merges. Every new material of the run adds a layer. Danger makes it thin.
+- **Ending.** Best material, rolling score, longest chain, and how close the next material was.
+- **Chains** of five or more clear small blobs around the new one.
+- **Not wanted by the user:** sharing, a daily game, coins, a shop, levels.
+
 ## 1. Summary
 
 Meld is a cozy drop and merge game that runs in the browser. You aim from the top centre of a container and shoot soft blobs into it. They squash, bulge and press flat against each other. When two of the same kind touch, they melt together and transform into the next material.

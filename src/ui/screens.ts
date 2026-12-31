@@ -36,6 +36,8 @@ export class Screens {
   private placed: { e: HTMLElement; x: number; y: number }[] = [];
   private openTime = 0;
   private endWait = 0;
+  /** How close the run came to the next material. Empty when it was far. */
+  private almost = '';
   private counter: { wheels: Wheels; time: number } | null = null;
   private showing: { tier: number; body: Body } | null = null;
 
@@ -60,7 +62,12 @@ export class Screens {
     for (const e of events) {
       // Wait until the melt, and the camera of a big moment, are done.
       if (e.type === 'discover' && e.ever) this.queue.push({ tier: e.tier, body: e.body, wait: meltSeconds(e.body.radius) + (e.tier >= 7 ? 1 : 0.25) });
-      else if (e.type === 'over') this.endWait = 0.9;
+      else if (e.type === 'over') {
+        this.endWait = 0.9;
+        // Count now, because the pile keeps moving and melting behind the ending.
+        const next = this.game.highest + 1, merges = next > TOP_TIER ? Infinity : mergesMissing(this.game.world.bodies.map((b) => b.tier), next);
+        this.almost = merges > 0 && merges <= 3 ? missing(merges, MATERIALS[next].name) : '';
+      }
     }
   }
 
@@ -135,8 +142,7 @@ export class Screens {
     this.counter = { wheels: new Wheels(score), time: 0 };
     this.text(record ? 'record' : 'soft', record ? ENDING.record : `best ${best}`, 0, 4.2, record ? 0.56 : 0.44, 1.5);
     if (game.longest > 1) this.text('soft', `${ENDING.chain} ×${game.longest}`, 0, 3.2, 0.42, 1.8);
-    const next = game.highest + 1, left = next > TOP_TIER ? Infinity : mergesMissing(game.world.bodies.map((b) => b.tier), next);
-    if (left <= 3) this.text('close', missing(left, MATERIALS[next].name), 0, 2.2, 0.46, 2.1);
+    if (this.almost) this.text('close', this.almost, 0, 2.2, 0.46, 2.1);
     this.text('go', ENDING.again, 0, 0.5, 0.42, 1.2);
   }
 

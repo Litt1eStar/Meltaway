@@ -7,7 +7,7 @@ The single source of truth for every agent on this project. Tool-specific files 
 ## Read first
 
 1. `docs/superpowers/specs/2026-12-31-material-merge-design.md`: what we are building and why.
-2. `docs/superpowers/plans/2026-12-31-more-fun.md`: what to do next, and its progress.
+2. `docs/superpowers/plans/2026-12-31-discovery-music.md`: what to do next, and its progress.
 3. `agents/README.md`: who does what.
 
 If the code and the design disagree, stop and ask. Do not silently pick one.

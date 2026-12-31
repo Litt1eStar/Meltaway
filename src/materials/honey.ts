@@ -7,7 +7,7 @@ import type { Material } from './types';
 /** Honey: a thicker lens that swallows blue and green light, so thin parts are gold and thick parts deep amber. */
 export const honey: Material = (s) => {
   const { light, path } = through(s, 1.49, 0.02);
-  const depth = path.mul(0.5).mul(s.radius.mul(0.5).add(0.72));
+  const depth = path.mul(0.5).mul(s.radius.min(0.8).mul(0.5).add(0.72));
   // Sugar and pollen scatter some of the lamp inside it.
   const haze = noise(s.local.mul(0.16).add(s.seed).add(time.mul(0.002))).r;
   const far = max(dot(s.normal.xy, KEY.xy.negate()), 0), near = max(dot(s.normal.xy, KEY.xy), 0);

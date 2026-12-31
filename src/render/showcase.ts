@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu';
 import { select, uniform, vec3, vec4 } from 'three/tsl';
-import { TIER_RADIUS } from '../game/tiers';
 import { finish, surface } from '../materials';
 import { forMirror, fresnel, reflection } from '../materials/light';
 import type { Node } from '../materials/types';
@@ -56,7 +55,7 @@ export class Showcase {
     this.clear();
     this.goalDark = dark;
     exhibits.forEach((exhibit, i) => {
-      const blob = new BlobMesh(createBody(exhibit.tier, 0, 0, TIER_RADIUS[exhibit.tier]));
+      const blob = new BlobMesh(createBody(exhibit.tier, 0, 0, exhibit.at.r)); // its real size on screen, or it would reflect itself
       if (exhibit.hidden) blob.cover(shadowMaterial());
       this.group.add(blob.group);
       const { at, from } = exhibit;
