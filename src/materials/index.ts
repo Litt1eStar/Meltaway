@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, dot, exp, float, floor, fract, length, max, mix, positionLocal, positionWorld, pow, renderOutput, screenCoordinate, select, sin, smoothstep, sqrt, time, userData, varying, vec3, vec4 } from 'three/tsl';
+import { attribute, dot, exp, float, floor, Fn, fract, If, length, max, mix, positionLocal, positionWorld, pow, renderOutput, screenCoordinate, sin, smoothstep, sqrt, time, userData, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { honey } from './honey';
 import { forMirror, mirror } from './light';
 import { metal } from './metal';
@@ -36,13 +36,21 @@ export function surface(tier: number): Surface {
   const steep = pow(edge, 1.25).mul(0.992);
   const flat = lean.div(max(edge, 1e-4)).mul(steep);
 
-  // Waves run over the skin, away from the place that was hit.
-  const local = positionLocal.xy.sub(centre).div(radius), from = local.sub(userData('hit', 'vec2') as Node), far = length(from), behind = far.sub(age.mul(speed));
-  const way = from.div(max(far, 0.05));
-  const wave = sin(behind.mul(tight)).mul(exp(behind.mul(1.7)).min(1)).mul(smoothstep(0.1, -0.1, behind)).mul(impact)
-    // A sideways hit pushes the waves forward.
-    .mul(dot(way, userData('push', 'vec2') as Node).add(1));
-  const n = vec3(flat.add(way.mul(wave).mul(high)), sqrt(float(1).sub(steep.mul(steep)))).normalize();
+  // Waves run over the skin, away from the place that was hit. Guard with uniform branch so calm blobs skip it.
+  const local = varying(positionLocal.xy.sub(centre).div(radius));
+  const waveShift = (Fn(() => {
+    const out = vec2(0).toVar();
+    If(impact.greaterThan(1e-4), () => {
+      const from = local.sub(userData('hit', 'vec2') as Node), far = length(from), behind = far.sub(age.mul(speed));
+      const way = from.div(max(far, 0.05));
+      const wave = sin(behind.mul(tight)).mul(exp(behind.mul(1.7)).min(1)).mul(smoothstep(0.1, -0.1, behind)).mul(impact)
+        // A sideways hit pushes the waves forward.
+        .mul(dot(way, userData('push', 'vec2') as Node).add(1));
+      out.assign(way.mul(wave).mul(high));
+    });
+    return out;
+  }) as Node)();
+  const n = vec3(flat.add(waveShift), sqrt(float(1).sub(steep.mul(steep)))).normalize();
   return { normal: n, edge, local, thickness: n.z, at, radius, impact, seed: userData('seed', 'float') };
 }
 
@@ -56,9 +64,17 @@ export const toScreen = (light: Node): Node =>
 /** Finish a material. `solid` is 1 for blobs and 0 for the set, so reflections can tell them apart. */
 export function finish(material: THREE.NodeMaterial, light: Node, solid: number): void {
   // The reflection picture keeps real light. Very bright lamps are limited, or they would glow through everything.
-  // Bright spots spread a little in every real lens.
-  const glare = mirror(positionWorld.xy, 4).rgb.mul(0.022).add(mirror(positionWorld.xy, 5.5).rgb.mul(0.03));
-  material.outputNode = select(forMirror.greaterThan(0.5), vec4(light.min(8), solid), vec4(toScreen(light.mul(0.985).add(glare)), 1));
+  // Bright spots spread a little in every real lens. Uniform branch skips glare, tone mapping and grain in mirror pass.
+  material.outputNode = (Fn(() => {
+    const out = vec4(0).toVar();
+    If(forMirror.greaterThan(0.5), () => {
+      out.assign(vec4(light.min(8), solid));
+    }).Else(() => {
+      const glare = mirror(positionWorld.xy, 4).rgb.mul(0.022).add(mirror(positionWorld.xy, 5.5).rgb.mul(0.03));
+      out.assign(vec4(toScreen(light.mul(0.985).add(glare)), 1));
+    });
+    return out;
+  }) as Node)();
 }
 
 function build(color: Node): THREE.MeshBasicNodeMaterial {

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { abs, exp, float, select, uniform, uv, vec3, vec4 } from 'three/tsl';
-import { forMirror } from '../materials/light';
+import { abs, exp, float, uniform, uv, vec3, vec4 } from 'three/tsl';
 import type { Node } from '../materials/types';
+import { HELPERS } from './renderer';
 
 const POINTS = 14, LIFE = 0.34;
 
@@ -15,11 +15,12 @@ export class Lightning {
       const strength = uniform(0), across: Node = abs((uv() as Node).x.sub(0.5)).mul(2);
       const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
       const glow = vec3(0.95, 0.98, 1).mul(exp(across.mul(across).mul(-160))).add(vec3(0.22, 0.42, 1).mul(exp(across.mul(-5)).sub(exp(float(-5)))).mul(0.7));
-      material.outputNode = select(forMirror.greaterThan(0.5), vec4(0), vec4(glow.mul(strength as Node), 1));
+      material.outputNode = vec4(glow.mul(strength as Node), 1);
       const geometry = new THREE.PlaneGeometry(1, 1, 1, POINTS - 1), mesh = new THREE.Mesh(geometry, material);
       mesh.userData.strength = strength;
       mesh.frustumCulled = false;
       mesh.position.z = 1.5;
+      mesh.layers.set(HELPERS); // never drawn in the reflection picture
       this.group.add(mesh); // visible at first, so its shader is built before play
       this.bolts.push({ mesh, from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, time: LIFE, shape: 0 });
     }

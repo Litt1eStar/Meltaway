@@ -50,11 +50,12 @@ export const pearl: Material = (s) => {
 export const ink: Material = (s) => {
   const { light, path } = through(s, 1.34), t = time.mul(0.011);
   let c: Node = light.mul(exp(vec3(2.1, 2.3, 1.15).mul(path).negate()));
+  const cloudLamp = pow(lit(s, 0.6), 1.2).mul(1.3).add(0.12).toVar();
   const cloud = (depth: number, move: number, tint: Node): void => {
     const p = place(s, depth).mul(0.12).add(depth), bend = noise(p.add(vec2(t.mul(move), t.mul(-0.7)))).rg.sub(0.5), q = noise(p.mul(1.5).add(bend.mul(0.8)).add(vec2(0, t.mul(move))));
     const thick = smoothstep(0.42, 0.85, q.r), silk = smoothstep(0.06, 0, abs(q.g.sub(0.5))).mul(smoothstep(0.3, 0.6, q.r));
     // Pigment hides what is behind it and catches the lamp on its upper side.
-    const lamp = pow(lit(s, 0.6), 1.2).mul(1.3).add(0.12).add(q.g.sub(0.5).mul(0.7)).max(0.03);
+    const lamp = cloudLamp.add(q.g.sub(0.5).mul(0.7)).max(0.03);
     c = mix(c, tint.mul(lamp), thick.mul(0.85)).add(tint.mul(silk).mul(lamp).mul(0.75));
   };
   cloud(1.1, 0.6, vec3(0.035, 0.045, 0.3));
@@ -68,8 +69,9 @@ export const ink: Material = (s) => {
 export const opal: Material = (s) => {
   const turn = s.normal.x.mul(0.8).add(s.normal.y.mul(0.55)).add(s.at.x.mul(0.05)).add(time.mul(0.02));
   const flakes = (depth: number, scale: number, sharp: number): Node => {
-    const n = noise(place(s, depth).mul(scale).add(depth * 0.31)), facing = pow(sin(n.a.mul(40).add(turn.mul(4.6))).mul(0.5).add(0.5), sharp);
-    const grain = noise(place(s, depth).mul(scale * 5)).r.mul(0.5).add(0.7);
+    const p = place(s, depth);
+    const n = noise(p.mul(scale).add(depth * 0.31)), facing = pow(sin(n.a.mul(40).add(turn.mul(4.6))).mul(0.5).add(0.5), sharp);
+    const grain = noise(p.mul(scale * 5)).r.mul(0.5).add(0.7);
     return mix(rainbow(n.a.mul(2.7).add(turn.mul(0.55))).pow(1.5), vec3(0.45, 0.6, 0.6), 0.16).mul(facing).mul(smoothstep(0, 0.4, n.b)).mul(grain);
   };
   const milk = noise(place(s, 0.3).mul(0.1)).r;
@@ -87,8 +89,8 @@ export const lava: Material = (s) => {
   const at = place(s, 0).mul(0.085), drift = noise(at.mul(0.8).add(vec2(time.mul(0.004), time.mul(0.007)))).rg.sub(0.5), q = at.add(drift.mul(0.17)).add(vec2(0, time.mul(-0.0035)));
   const plate = noise(q), under = noise(place(s, 0.22).mul(0.085).add(drift.mul(0.17)).add(vec2(0, time.mul(-0.0035))));
   // Relief: compare the height with two places next to it.
-  const height = (p: Node): Node => noise(p.mul(4.3)).r.mul(0.5).add(noise(p.mul(11)).g.mul(0.22)).add(smoothstep(0, 0.3, noise(p).b).mul(0.9));
-  const h = height(q), slope = vec2(height(q.add(vec2(0.006, 0))).sub(h), height(q.add(vec2(0, 0.006))).sub(h));
+  const height = (p: Node, plateB: Node = noise(p).b): Node => noise(p.mul(4.3)).r.mul(0.5).add(noise(p.mul(11)).g.mul(0.22)).add(smoothstep(0, 0.3, plateB).mul(0.9));
+  const h = height(q, plate.b), slope = vec2(height(q.add(vec2(0.006, 0))).sub(h), height(q.add(vec2(0, 0.006))).sub(h));
   const rough: Surface = { ...s, normal: vec3(s.normal.xy.sub(slope.mul(1.5)), s.normal.z).normalize() };
   const pulse = sin(time.mul(0.9).add(plate.a.mul(6))).mul(0.12).add(1).add(s.impact.mul(1.1));
   const crust = smoothstep(0.05, 0.2, plate.b);
@@ -108,15 +110,17 @@ export const storm: Material = (s) => {
   // Lightning strikes at random moments, each time in another place. A hit always sets one off.
   const flicker = exp(fract(beat).mul(-7)).mul(smoothstep(0.24, 0.28, dice)).mul(sin(time.mul(70)).mul(0.25).add(0.75)).add(s.impact.mul(0.9));
   let c: Node = through(s, 1.12).light.mul(vec3(0.1, 0.13, 0.19));
+  const cloudLit = lit(s, 0.7).mul(0.9).add(0.12).toVar();
   const layer = (depth: number, speed: number, shade: number): void => {
     const p = place(s, depth).mul(0.068).add(depth * 0.37).add(vec2(t.mul(speed), 0)), roll = noise(p).rg.sub(0.5), q = p.mul(1.6).add(roll.mul(0.42));
     const n = noise(q).r, thick = smoothstep(0.34, 0.78, n);
     // A cloud is bright where it is thinner toward the lamp.
-    const sun = n.sub(noise(q.add(vec2(-0.028, 0.04))).r).mul(4.2).add(0.42).clamp(0.05, 1.4).mul(lit(s, 0.7).mul(0.9).add(0.12));
+    const sun = n.sub(noise(q.add(vec2(-0.028, 0.04))).r).mul(4.2).add(0.42).clamp(0.05, 1.4).mul(cloudLit);
     c = mix(c, vec3(0.33, 0.37, 0.45).mul(sun).mul(shade).add(vec3(0.42, 0.5, 1).mul(flicker).mul(n.mul(n)).mul(1.1)), thick.mul(0.86));
   };
   layer(1.1, 0.7, 0.5);
-  const path = noise(place(s, 0.7).mul(0.062).add(vec2(dice.mul(3.7), dice.mul(1.9)))), fine = noise(place(s, 0.7).mul(0.3)).g;
+  const p07 = place(s, 0.7);
+  const path = noise(p07.mul(0.062).add(vec2(dice.mul(3.7), dice.mul(1.9)))), fine = noise(p07.mul(0.3)).g;
   const bolt = abs(path.r.add(fine.sub(0.5).mul(0.06)).sub(0.5));
   c = c.add(vec3(0.75, 0.84, 1).mul(exp(bolt.mul(-150)).mul(7).add(exp(bolt.mul(-26)).mul(0.9))).mul(smoothstep(0.3, 0.55, path.g)).mul(flicker));
   layer(0.6, -1.1, 0.8);

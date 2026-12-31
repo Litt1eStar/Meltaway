@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { abs, exp, float, Fn, fract, If, length, max, min, mix, positionWorld, select, sin, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, exp, float, Fn, fract, If, length, max, min, mix, positionWorld, sin, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { config } from '../config';
 import { finish } from '../materials';
-import { backdrop, forMirror, mirror } from '../materials/light';
+import { backdrop, mirror } from '../materials/light';
 import { noise } from '../materials/noise';
 import type { Node } from '../materials/types';
+import { HELPERS } from './renderer';
 
 /** Thickness of the glass walls and of the heavy glass bottom. */
 const WALL = 0.2, BASE = 0.42;
@@ -35,15 +36,18 @@ export function createSet(): THREE.Mesh {
 
   // Every pixel only calculates the part it shows. The set fills the whole screen, so this matters most for speed.
   const drawn: Node = (Fn(() => {
-    const c = backdrop(at).mul(mix(float(0.8), float(1.12), inside)).toVar();
-    If(inside.greaterThan(0), () => {
-      // Blobs block the light on the wall behind them, and tint what passes through.
-      const shade = mirror(at.add(vec2(-0.32, 0.5)), 4.5).add(mirror(at.add(vec2(-0.1, 0.95)), 5.5)).mul(0.5).toVar();
-      c.assign(c.mul(mix(float(1), float(1).sub(shade.a.mul(0.72)), inside)).add(shade.rgb.mul(shade.a).mul(inside).mul(0.09)));
+    const c = vec3(0).toVar();
+    const deep = float(-BASE).sub(at.y);
+    If(deep.lessThan(0.01), () => {
+      c.assign(backdrop(at).mul(mix(float(0.8), float(1.12), inside)));
+      If(inside.greaterThan(0), () => {
+        // Blobs block the light on the wall behind them, and tint what passes through.
+        const shade = mirror(at.add(vec2(-0.32, 0.5)), 4.5).add(mirror(at.add(vec2(-0.1, 0.95)), 5.5)).mul(0.5).toVar();
+        c.assign(c.mul(mix(float(1), float(1).sub(shade.a.mul(0.72)), inside)).add(shade.rgb.mul(shade.a).mul(inside).mul(0.09)));
+      });
     });
 
     // Table: a dark mirror. The reflection fades and softens with distance.
-    const deep = float(-BASE).sub(at.y);
     If(deep.greaterThan(-0.01), () => {
       const base = vec3(0.005, 0.0055, 0.007).toVar();
       If(abs(at.x).lessThan(6), () => {
@@ -66,38 +70,62 @@ export function createSet(): THREE.Mesh {
         .add(vec3(0.95, 0.97, 1).mul(line(below.add(0.03), 0.02)).mul(0.75));
       c.assign(mix(c, g, glass));
     });
+
+    const k = spotlight.strength as Node;
+    If(k.greaterThan(0), () => {
+      const away = length(at.sub(spotlight.at));
+      c.assign(c.mul(float(1).sub(k.mul(0.78))).add((spotlight.color as Node).mul(exp(away.mul(away).mul(-0.07))).mul(k).mul(inside.mul(0.8).add(0.2)).mul(0.16)));
+    });
+
+    // Losing line: engraved dashes that fade out toward the walls.
+    const up = at.y.sub(config.lineY);
+    If(abs(up).lessThan(0.12), () => {
+      const dash = smoothstep(0.16, 0.12, abs(fract(at.x.mul(2)).sub(0.5)));
+      const mark = dash.mul(smoothstep(w, w - 1.5, abs(at.x)));
+      c.assign(c.add(vec3(0.7, 0.72, 0.76).mul(line(up, 0.016)).mul(mark).mul(0.32)).sub(vec3(0.03).mul(line(up.sub(0.03), 0.016)).mul(mark)).max(0));
+    });
+
+    // Warning: the line heats up and its light spreads, breathing slowly.
+    If(danger.greaterThan(0), () => {
+      const alarm = smoothstep(0, 0.25, danger).mul(danger.mul(0.6).add(0.4)).mul(sin(time.mul(7)).mul(0.22).add(0.78));
+      const spread = exp(abs(up).mul(-1.1)).mul(0.3).add(exp(abs(up).mul(-14)).mul(0.9));
+      c.addAssign(vec3(1, 0.17, 0.05).mul(spread).mul(alarm).mul(max(inside, glass)));
+    });
+
+    If(opened.lessThan(999), () => {
+      c.mulAssign(openLight(at));
+    });
     return c;
   }) as Node)();
-  const away = length(at.sub(spotlight.at)), k = spotlight.strength as Node;
-  let c: Node = drawn.mul(float(1).sub(k.mul(0.78))).add((spotlight.color as Node).mul(exp(away.mul(away).mul(-0.07))).mul(k).mul(inside.mul(0.8).add(0.2)).mul(0.16));
-
-  // Losing line: engraved dashes that fade out toward the walls.
-  const dash = smoothstep(0.16, 0.12, abs(fract(at.x.mul(2)).sub(0.5))), up = at.y.sub(config.lineY);
-  const mark = dash.mul(smoothstep(w, w - 1.5, abs(at.x)));
-  c = c.add(vec3(0.7, 0.72, 0.76).mul(line(up, 0.016)).mul(mark).mul(0.32)).sub(vec3(0.03).mul(line(up.sub(0.03), 0.016)).mul(mark)).max(0);
-  // Warning: the line heats up and its light spreads, breathing slowly.
-  const alarm = smoothstep(0, 0.25, danger).mul(danger.mul(0.6).add(0.4)).mul(sin(time.mul(7)).mul(0.22).add(0.78));
-  const spread = exp(abs(up).mul(-1.1)).mul(0.3).add(exp(abs(up).mul(-14)).mul(0.9));
-  c = c.add(vec3(1, 0.17, 0.05).mul(spread).mul(alarm).mul(max(inside, glass)));
 
   const material = new THREE.MeshBasicNodeMaterial();
-  finish(material, c.mul(openLight(at)), 0);
+  finish(material, drawn, 0);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(120, 80), material);
   mesh.position.set(0, 7, -10);
+  // Draw after opaque blobs so hardware Early-Z skips the backdrop behind every blob.
+  mesh.renderOrder = 1;
   return mesh;
 }
 
 /** The front pane: a faint reflection of the big lamp that shows dust and smudges. Never strong enough to hide the pile. */
 export function createPane(): THREE.Mesh {
   const at: Node = positionWorld.xy, w = config.halfWidth, tall = config.lineY + 0.75;
-  const slant = at.x.add(at.y.mul(0.42)), sheen = smoothstep(-2.6, -1.4, slant).mul(smoothstep(1.1, 0.2, slant)).mul(smoothstep(1.5, tall, at.y));
-  const cloth = noise(at.mul(0.043)), smudge = smoothstep(0.5, 0.85, cloth.r).mul(noise(at.mul(vec2(0.31, 0.09))).g);
-  const dust = smoothstep(0.93, 0.99, noise(at.mul(0.61)).b).mul(smoothstep(0.86, 0.87, noise(at.mul(0.61)).a));
-  const light = sheen.mul(smudge.mul(1.1).add(0.55)).mul(0.022).add(dust.mul(sheen.mul(0.16).add(0.02)));
+  const color = (Fn(() => {
+    const slant = at.x.add(at.y.mul(0.42)), sheen = smoothstep(-2.6, -1.4, slant).mul(smoothstep(1.1, 0.2, slant)).mul(smoothstep(1.5, tall, at.y));
+    const cloth = noise(at.mul(0.043)), smudge = smoothstep(0.5, 0.85, cloth.r).mul(noise(at.mul(vec2(0.31, 0.09))).g);
+    const nDust = noise(at.mul(0.61));
+    const dust = smoothstep(0.93, 0.99, nDust.b).mul(smoothstep(0.86, 0.87, nDust.a));
+    const light = sheen.mul(smudge.mul(1.1).add(0.55)).mul(0.022).add(dust.mul(sheen.mul(0.16).add(0.02)));
+    const out = vec3(0.92, 0.96, 1).mul(light).toVar();
+    If(opened.lessThan(999), () => {
+      out.mulAssign(openLight(at));
+    });
+    return out;
+  }) as Node)();
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-  const color = vec3(0.92, 0.96, 1).mul(light).mul(openLight(at));
-  material.outputNode = select(forMirror.greaterThan(0.5), vec4(0), vec4(color.mul(1.8), 1));
+  material.outputNode = vec4(color.mul(1.8), 1);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * w, tall), material);
   mesh.position.set(0, tall / 2, 1);
+  mesh.layers.set(HELPERS); // never drawn in the reflection picture
   return mesh;
 }
