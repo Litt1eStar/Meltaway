@@ -84,7 +84,11 @@ async function start(): Promise<void> {
   const feedback = new Feedback(stage, blobs);
   const showcase = new Showcase(stage);
   stage.scene.add(createSet(), blobs.group, createPane(), launcher.group, feedback.lightning.group, showcase.group);
+  const stored = (kind: string, usual: number): number => { const v = memory.get(`volume-${kind}`); return v === null ? usual : Number(v); };
+  const sound = new Sound({ music: stored('music', 0.7), sounds: stored('sounds', 1) });
   await prepareMaterials(stage);
+  // Before play starts, so the very first shot can be heard. Without sound the game still works.
+  try { sound.prepare(); } catch (error) { console.warn(error); }
   loading(1);
 
   /** Any tap during the opening only skips it. */
@@ -109,8 +113,6 @@ async function start(): Promise<void> {
     screen: (key) => screens.key(key),
   });
 
-  const stored = (kind: string, usual: number): number => { const v = memory.get(`volume-${kind}`); return v === null ? usual : Number(v); };
-  const sound = new Sound({ music: stored('music', 0.7), sounds: stored('sounds', 1) });
   blobs.onReturn = () => sound.plip();
   blobs.dangerOf = game.dangerOf;
   const hud = new Hud(stage, game, {

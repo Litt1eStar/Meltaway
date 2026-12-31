@@ -24,13 +24,19 @@ An independent reviewer played the game (2026-12-31) and found the gaps below. T
 - [x] Keyboard: arrows aim, Space shoots, Up keeps, Space, Enter and Escape close screens
 - [x] After a slow moment the full picture quality is tried again once, at the next run
 
+## 4. Sound from the first shot (asked for by the user)
+- [x] Cause: the sound was only built at the first touch, and events before it was ready were dropped, so the first shot was always silent
+- [x] Everything is built while the game loads. The first touch only switches it on, and a sound missed by less than 0.35 s is still played
+- [x] The first shot is heard after 60 to 85 ms with the rules of browsers, all later ones after 0 to 20 ms (recorded output, also with a processor slowed down 4 times). A real phone was not measured
+- [x] With only water and honey the music faded to silence for seconds (-58 dB). The chord now lasts until the next one (-29 dB or more), and the first one comes in quickly
+
 ## Results
 - **Size step 1.235**, 32 simulated runs per player: skilled 220 shots and Aurora in 4 runs (before: 162 and none), straight down 231 and 1, careless 199 and none. At 1.23 the skilled runs reach Aurora in 8 of 32, which is too easy. Two Auroras still do not fit.
 - **Guide**: 486 shots at the new sizes, 485 end within 0.02 of the guide. One only grazed a blob and flew on.
 - **Quick taps**, real touches: every 220 ms fires 7 of 12, every 310 ms 9 of 12. That is the most that a reload of 0.4 s allows. From 463 ms on, all of them.
 - **Speed** with a pile of 24 blobs, 1920x1080, this desktop: 121 fps WebGPU, 117 fps WebGL 2. No phone was measured.
-- All 96 tests pass. Behaviour checked in a real browser on WebGPU and WebGL 2.
+- All 98 tests pass. Behaviour checked in a real browser on WebGPU and WebGL 2.
 - **Not checked**: nobody has listened to the new bells, and no person has played a whole run with the new sizes.
 
 ## Gate: your review
-- [ ] Size steps, storm, warning glow, golden moment (look and sound)
+- [ ] Size steps, storm, warning glow, golden moment (look and sound), start of the music
