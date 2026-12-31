@@ -56,6 +56,12 @@ export class Feedback {
     this.bigLeft = 0;
   }
 
+  /** The opening brings its own light, so the lamps are already on. */
+  open(): void { this.opening = 9; }
+
+  /** The first drop lands. */
+  land(): void { if (!this.calm.matches) this.dipSpeed -= 1.1; }
+
   react(events: GameEvent[], bodies: Body[]): void {
     for (const e of events) {
       if (e.type === 'impact') this.hit(e, bodies);

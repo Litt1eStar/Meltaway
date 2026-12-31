@@ -21,9 +21,18 @@
       #message { position: fixed; inset: 0; display: grid; place-items: center; padding: 2rem; text-align: center; color: #cfd4e0; font: 1.1rem/1.5 system-ui, sans-serif; }
       #message[hidden] { display: none; }
       #mode { position: fixed; left: 8px; bottom: 8px; color: #4a5473; font: 12px/1.3 ui-monospace, monospace; pointer-events: none; white-space: pre; }
+      #loader { position: fixed; inset: 0; z-index: 5; background: #000; transition: opacity .35s; }
+      #loader .drop { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px; transform: scale(var(--grown, .3)); transition: transform .5s cubic-bezier(.3, 1.5, .5, 1); }
+      #loader .drop::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(ellipse 26% 17% at 34% 24%, #fff 55%, #fff0), radial-gradient(circle at 50% 108%, #d9f4ff 0, #8fc4d8 26%, #3a6373 55%, #16262e 82%, #9fc6d4 100%); animation: arrive .6s cubic-bezier(.3, 1.5, .5, 1) backwards, breathe 1.5s .6s ease-in-out infinite; }
+      #loader.ready .drop { transition-duration: .36s; transition-timing-function: cubic-bezier(.4, 0, .2, 1); }
+      #loader.gone { opacity: 0; pointer-events: none; }
+      @keyframes arrive { from { opacity: 0; transform: scale(.2); } }
+      @keyframes breathe { 25% { transform: scale(1.07, .93); } 75% { transform: scale(.94, 1.06); } }
+      @media (prefers-reduced-motion: reduce) { #loader .drop, #loader .drop::before { animation: none; transition: none; } }
     </style>
   </head>
   <body>
+    <div id="loader" role="status" aria-label="Loading"><div class="drop"></div></div>
     <div id="message" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

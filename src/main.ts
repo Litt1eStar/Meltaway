@@ -5,11 +5,14 @@ import { Feedback } from './render/feedback';
 import { LauncherView } from './render/launcherView';
 import { createQualityGuard, createStage, type Stage } from './render/renderer';
 import { prepareMaterials } from './render/prepare';
-import { createPane, createSet } from './render/scene';
+import { Intro } from './render/intro';
+import { createPane, createSet, opened } from './render/scene';
 import { Sound } from './audio/sound';
 import { Showcase } from './render/showcase';
-import { TOP_TIER } from './game/tiers';
+import { TIER_RADIUS, TOP_TIER } from './game/tiers';
+import { config } from './config';
 import { Hud, memory } from './ui/hud';
+import { handOver, loading, removeLoader } from './ui/loader';
 import { Screens } from './ui/screens';
 
 /**
@@ -42,6 +45,8 @@ function recoverGraphics(stage: Stage, save: () => void): void {
 }
 
 function showMessage(text: string): void {
+  removeLoader();
+  document.querySelector<HTMLElement>('.hud')?.style.setProperty('display', 'none');
   const message = document.getElementById('message')!;
   message.textContent = text;
   message.hidden = false;
@@ -49,7 +54,9 @@ function showMessage(text: string): void {
 
 async function start(): Promise<void> {
   const params = new URLSearchParams(location.search);
+  loading(0.35);
   const stage = await createStage(params.has('gl'));
+  loading(0.6);
   // ?new forgets what this player discovered, but not the best score.
   if (params.has('new')) {
     memory.set('known', '1');
@@ -66,12 +73,14 @@ async function start(): Promise<void> {
   const showcase = new Showcase(stage);
   stage.scene.add(createSet(), blobs.group, createPane(), launcher.group, feedback.lightning.group, showcase.group);
   await prepareMaterials(stage);
+  loading(1);
 
   const pointer = listenToPointer(stage.renderer.domElement, {
     toWorld: stage.toWorld,
     aim: game.aim,
-    shoot() { if (!screens.open) game.shoot(); },
-    swap() { if (!screens.open) game.swap(); },
+    // A tap during the opening skips it.
+    shoot() { if (intro && !intro.arrived) intro.skip(); else if (!screens.open) game.shoot(); },
+    swap() { if ((!intro || intro.arrived) && !screens.open) game.swap(); },
   });
 
   const stored = (kind: string, usual: number): number => { const v = memory.get(`volume-${kind}`); return v === null ? usual : Number(v); };
@@ -102,6 +111,8 @@ async function start(): Promise<void> {
     },
   });
 
+  /** The opening waits for the loading screen. */
+  let waiting = false;
   let guardQuality = createQualityGuard(stage);
 
   let playback = { speed: 1 };
@@ -119,6 +130,20 @@ async function start(): Promise<void> {
     }
     const put = (tier: number, x: number, y: number): void => panel.put(game, tier, x, y);
     Object.assign(window, { game, launcher, pointer, stage, playback, put, blobs, feedback, hud, sound, screens, showcase });
+  }
+
+  let intro: Intro | null = null;
+  const root = document.querySelector('.hud')!;
+  if (params.has('speedtest') || matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(removeLoader, 100);
+  else {
+    const radius = TIER_RADIUS[game.current], middle = stage.toWorld(0, innerHeight / 2).y, side = stage.toPixels(radius, middle), at = stage.toPixels(0, middle);
+    intro = new Intro({ from: middle, to: config.launcherY, radius });
+    root.classList.add('opening');
+    opened.value = 0;
+    feedback.open();
+    // The real drop is drawn behind the loading screen first, so the change cannot be seen.
+    waiting = true;
+    void handOver(at.x, at.y, 2 * (side.x - at.x)).then(() => { waiting = false; });
   }
 
   let before = performance.now();
@@ -141,7 +166,16 @@ async function start(): Promise<void> {
     sound.react(events, screens.open ? 0 : game.danger, screens.open ? 0 : game.near, screens.covered);
     hud.react(events);
     hud.update(realTime);
-    launcher.update(game, pointer.aiming || params.has('speedtest'), realTime);
+    if (intro && !waiting) {
+      const { landed } = intro;
+      intro.update(realTime);
+      if (!landed && intro.landed) { feedback.land(); sound.plip(); }
+      if (intro.showTexts) root.classList.remove('opening');
+      opened.value = intro.light;
+    }
+    if (intro && !intro.arrived) { const { y, long } = intro.pose(); launcher.open(game, y, long, realTime); }
+    else launcher.update(game, pointer.aiming || params.has('speedtest'), realTime);
+    if (intro && opened.value > 60) { opened.value = 1000; intro = null; }
     const work = performance.now() - now;
     stage.draw();
     report(work, gap, performance.now() - now - work);

@@ -75,14 +75,18 @@ export class LauncherView {
 
   /** Stretch the loaded blob toward the aim with a springy movement. Its area stays the same. */
   private pull(angle: number, target: number, dt: number): void {
-    const body = this.body!;
     // Small steps keep the spring stable when a frame takes long.
     for (let left = Math.min(dt, 0.05); left > 0; left -= 0.008) {
       const h = Math.min(left, 0.008);
       this.stretchSpeed += ((target - this.stretch) * 520 - this.stretchSpeed * 13) * h;
       this.stretch += this.stretchSpeed * h;
     }
-    const long = 1 + Math.max(-0.3, Math.min(0.3, this.stretch)), dx = Math.sin(angle), dy = -Math.cos(angle);
+    this.shape(angle, 1 + Math.max(-0.3, Math.min(0.3, this.stretch)));
+  }
+
+  /** `long` is the length along `angle`. The area stays the same. */
+  private shape(angle: number, long: number): void {
+    const body = this.body!, dx = Math.sin(angle), dy = -Math.cos(angle);
     for (let k = 0; k < 2 * body.n; k += 2) {
       const x = body.rest[k], y = body.rest[k + 1], along = x * dx + y * dy, across = x * dy - y * dx;
       body.pos[k] = body.last[k] = dx * along * long + (dy * across) / long;
@@ -90,7 +94,18 @@ export class LauncherView {
     }
   }
 
-  update(game: Game, aiming: boolean, dt: number): void {
+  /** The opening: only the loaded blob, at this height and stretched up and down. */
+  open(game: Game, y: number, long: number, dt: number): void {
+    this.load(game);
+    this.slot.visible = this.ring.visible = false;
+    for (const dot of this.dots) dot.visible = false;
+    this.shape(0, long);
+    this.stretch = long - 1; // the spring goes on from here
+    this.loaded!.group.position.y = y;
+    this.loaded!.update(1, dt);
+  }
+
+  private load(game: Game): void {
     if (game.current !== this.loadedTier) {
       if (this.loaded) { this.group.remove(this.loaded.group); this.loaded.dispose(); }
       this.loadedTier = game.current;
@@ -100,6 +115,11 @@ export class LauncherView {
       this.group.add(this.loaded.group);
       this.seen = '';
     }
+  }
+
+  update(game: Game, aiming: boolean, dt: number): void {
+    this.load(game);
+    this.loaded!.group.position.y = config.launcherY;
     // After a shot the next blob arrives wobbling.
     if (game.readiness < this.lastReadiness) this.stretchSpeed = -5;
     this.lastReadiness = game.readiness;

@@ -48,3 +48,10 @@ One `Showcase` (veil and big blobs drawn in the world) serves the reveal, the co
 - [x] Collection and discoveries
 - [x] Music and ending. The user: "looking great and perfect"
 - [ ] iPhone XR speed
+
+## Opening (asked for by the user after publishing)
+- [x] Loading screen with one drop that grows while the game loads
+- [x] The same drop falls, its landing switches the light on, and it jumps into the launcher. A tap skips it
+- [x] No opening for players who ask their device for less movement, or in the speed test
+- [x] When the graphics are lost, the game loads again. If that fails, a message replaces the game
+- [ ] The user likes it

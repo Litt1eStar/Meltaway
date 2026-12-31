@@ -15,6 +15,10 @@ export const danger = uniform(0);
 /** A big moment: where it happens, its light, and how strong it is (0 to 1). The room goes dark around it. */
 export const spotlight = { at: uniform(new THREE.Vector2()), color: uniform(new THREE.Vector3(1, 1, 1)), strength: uniform(0) };
 
+/** How far the light has spread from the first landing. Far more than the room once the game has started. */
+export const opened = uniform(1000);
+const openLight = (at: Node): Node => smoothstep(opened as Node, (opened as Node).mul(0.55).sub(1), length(at));
+
 /** Distance to a box with round corners. Negative inside. */
 const roundBox = (p: Node, x: number, y: number, w: number, h: number, round: number): Node => {
   const d = abs(p.sub(vec2(x, y))).sub(vec2(w - round, h - round));
@@ -77,7 +81,7 @@ export function createSet(): THREE.Mesh {
   c = c.add(vec3(1, 0.17, 0.05).mul(spread).mul(alarm).mul(max(inside, glass)));
 
   const material = new THREE.MeshBasicNodeMaterial();
-  finish(material, c, 0);
+  finish(material, c.mul(openLight(at)), 0);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(120, 80), material);
   mesh.position.set(0, 7, -10);
   return mesh;
@@ -91,7 +95,7 @@ export function createPane(): THREE.Mesh {
   const dust = smoothstep(0.93, 0.99, noise(at.mul(0.61)).b).mul(smoothstep(0.86, 0.87, noise(at.mul(0.61)).a));
   const light = sheen.mul(smudge.mul(1.1).add(0.55)).mul(0.022).add(dust.mul(sheen.mul(0.16).add(0.02)));
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-  const color = vec3(0.92, 0.96, 1).mul(light);
+  const color = vec3(0.92, 0.96, 1).mul(light).mul(openLight(at));
   material.outputNode = select(forMirror.greaterThan(0.5), vec4(0), vec4(color.mul(1.8), 1));
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * w, tall), material);
   mesh.position.set(0, tall / 2, 1);
