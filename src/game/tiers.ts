@@ -7,11 +7,13 @@ export const METAL = 3, INK = 6, LAVA = 8, STORM = 9;
 /** How often each tier is loaded into the launcher, starting at tier 1. */
 export const LOAD_WEIGHTS = [4, 3, 2, 1];
 
-export function pickTier(random: () => number): number {
-  let roll = random() * LOAD_WEIGHTS.reduce((a, b) => a + b);
-  for (let i = 0; i < LOAD_WEIGHTS.length; i++) {
-    roll -= LOAD_WEIGHTS[i];
+/** A random tier for the launcher. Only the first `most` are possible. */
+export function pickTier(random: () => number, most = LOAD_WEIGHTS.length): number {
+  const weights = LOAD_WEIGHTS.slice(0, most);
+  let roll = random() * weights.reduce((a, b) => a + b);
+  for (let i = 0; i < weights.length; i++) {
+    roll -= weights[i];
     if (roll < 0) return i + 1;
   }
-  return LOAD_WEIGHTS.length;
+  return weights.length;
 }

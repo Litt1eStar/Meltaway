@@ -57,6 +57,8 @@ export const config = {
   pullSpeed: 9,
   /** Extra distance at which ink and lava still reach small blobs. */
   eatReach: 0.35,
+  /** Added to `eatReach` from the fifth merge in a chain. */
+  chainReach: 1.2,
 
   // Losing: seconds a landed blob may stay above the line
   warnAfter: 1,

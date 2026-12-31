@@ -5,6 +5,8 @@ import { METAL, INK, LAVA, STORM } from './tiers';
 
 /** The biggest tier that each material removes when it is made. */
 const EATS: Record<number, number> = { [INK]: 2, [LAVA]: 4 };
+/** The biggest tier that a chain of this length clears, whatever the material. Short chains happen by luck, so the reward starts at 5. */
+const CHAIN_EATS = [0, 0, 0, 0, 0, 4, 5];
 
 const distance = (a: Body, b: Body): number => {
   const p = centroid(a), q = centroid(b);
@@ -23,25 +25,20 @@ export interface Power { kind: 'pull' | 'eat' | 'upgrade'; targets: Body[] }
 
 /**
  * What a material does at the moment a merge makes it. The choice is always the nearest or the touching blobs, never random, so players can plan.
- * Flying blobs and blobs that are still melting are left alone.
+ * Chains of five or more also clear small blobs, from further away. Flying blobs and blobs that are still melting are left alone.
  */
-export function powerOf(made: Body, world: World): Power | null {
+export function powersOf(made: Body, world: World, chain = 1): Power[] {
   const others = world.bodies
     .filter((b) => b !== made && b.touched && b.melt === 1)
     .map((body) => ({ body, far: distance(made, body) }))
-    .sort((a, b) => a.far - b.far);
-  let kind: Power['kind'], targets: Body[];
-  if (made.tier === METAL) {
-    kind = 'pull';
-    targets = others.filter((o) => o.body.tier === METAL && o.far < config.pullReach).slice(0, 1).map((o) => o.body);
-  } else if (made.tier === INK || made.tier === LAVA) {
-    kind = 'eat';
-    targets = others.filter((o) => o.body.tier <= EATS[made.tier] && gap(made, o.body) < config.eatReach).map((o) => o.body);
-  } else if (made.tier === STORM) {
-    kind = 'upgrade';
-    targets = others.filter((o) => o.body.tier < STORM - 1).slice(0, 2).map((o) => o.body);
-  } else return null;
-  return targets.length ? { kind, targets } : null;
+    .sort((a, b) => a.far - b.far)
+    .map((o) => o.body);
+  const list: Power[] = [];
+  const eats = Math.max(EATS[made.tier] ?? 0, CHAIN_EATS[Math.min(chain, CHAIN_EATS.length - 1)]), reach = config.eatReach + (chain >= 5 ? config.chainReach : 0);
+  list.push({ kind: 'eat', targets: others.filter((b) => b.tier <= eats && b.tier < made.tier && gap(made, b) < reach) });
+  if (made.tier === METAL) list.push({ kind: 'pull', targets: others.filter((b) => b.tier === METAL && distance(made, b) < config.pullReach).slice(0, 1) });
+  if (made.tier === STORM) list.push({ kind: 'upgrade', targets: others.filter((b) => b.tier < STORM - 1 && !list[0].targets.includes(b)).slice(0, 1 + chain) });
+  return list.filter((p) => p.targets.length > 0);
 }
 
 /** Both blobs get the same push toward each other, shared by weight. */

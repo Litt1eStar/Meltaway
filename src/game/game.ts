@@ -3,10 +3,10 @@ import { centroid, type Body } from '../physics/body';
 import { createWorld, type World } from '../physics/world';
 import { hitsPile, loadedBody } from './launcher';
 import { fuse, grow, Melt, meltHurry, meltSeconds, reachForMatches } from './merge';
-import { powerOf, pullTogether, type Power } from './powers';
+import { powersOf, pullTogether, type Power } from './powers';
 import { createRng } from './rng';
 import { mergePoints } from './score';
-import { TOP_TIER, pickTier } from './tiers';
+import { LOAD_WEIGHTS, TOP_TIER, pickTier } from './tiers';
 
 export type GameEvent =
   | { type: 'shoot'; body: Body }
@@ -19,6 +19,8 @@ export type GameEvent =
   | { type: 'merge'; from: number; to: number; body: Body | null; x: number; y: number; chain: number; points: number }
   /** `body` was just made and does something to `targets`. An upgraded target gets the new body `into`. */
   | { type: 'power'; kind: Power['kind']; body: Body; x: number; y: number; targets: { id: number; tier: number; x: number; y: number; into: Body | null }[]; points: number }
+  /** The first time `tier` is made in this run. `ever` is true when it was never made before at all. */
+  | { type: 'discover'; tier: number; ever: boolean; body: Body; x: number; y: number }
   | { type: 'keep' }
   | { type: 'over' };
 
@@ -36,6 +38,14 @@ export interface Game {
   score: number;
   /** 0 is safe. Grows to 1 while a landed blob stays above the line. At 1 the run ends. */
   danger: number;
+  /** Highest tier ever made, also in earlier runs. The launcher never loads more. */
+  known: number;
+  /** Highest tier of this run. Starts at what the launcher can load. */
+  highest: number;
+  /** Longest chain of this run. */
+  longest: number;
+  /** The run cannot end. For the tutorial. */
+  safe: boolean;
   over: boolean;
   /** How close two matching blobs are to merging, 0 to 1. 0 when the pile is still. */
   near: number;
@@ -56,8 +66,9 @@ export interface Game {
 /** Hits slower than this are not worth reacting to. */
 const IMPACT_SPEED = 2.5;
 
-export function createGame(seed: number): Game {
+export function createGame(seed: number, known = TOP_TIER): Game {
   let random = createRng(seed);
+  const load = (): number => pickTier(random, game.known), start = (n: number): number => Math.min(n, LOAD_WEIGHTS.length);
   let time = 0;
   let events: GameEvent[] = [];
   let flying: { body: Body; invMass: number }[] = [];
@@ -95,7 +106,7 @@ export function createGame(seed: number): Game {
 
   const mergeMatches = (): void => {
     if (!config.merging) return;
-    const { world } = game, used = new Set<Body>(), made: Body[] = [];
+    const { world } = game, used = new Set<Body>(), made: { body: Body; chain: number }[] = [];
     // Copy: adding and removing blobs must not disturb the list we read.
     for (const { a, b, x, y } of [...world.contacts]) {
       if (!b || a.tier !== b.tier || a.melt < 1 || b.melt < 1 || used.has(a) || used.has(b)) continue;
@@ -106,7 +117,7 @@ export function createGame(seed: number): Game {
       const top = a.tier === TOP_TIER, body = top ? null : fuse(a, b);
       if (body) {
         world.add(body);
-        made.push(body);
+        made.push({ body, chain });
         melts.push(new Melt(body, meltHurry(a, b)));
         chains.set(body.id, { count: chain, left: meltSeconds(body.radius) + config.chainTime });
       }
@@ -115,14 +126,19 @@ export function createGame(seed: number): Game {
       above.delete(b.id);
       if (!game.over) game.score += points;
       events.push({ type: 'merge', from: a.tier, to, body, x, y, chain, points });
+      if (!game.over) game.longest = Math.max(game.longest, chain);
+      if (body && !game.over && to > game.highest) {
+        events.push({ type: 'discover', tier: to, ever: to > game.known, body, x, y });
+        game.highest = to;
+        game.known = Math.max(game.known, to);
+      }
     }
     // Only after all merges, because a power may remove blobs that this list still holds.
-    for (const body of made) usePower(body);
+    for (const { body, chain } of made) for (const power of powersOf(body, world, chain)) usePower(body, power);
   };
 
-  const usePower = (body: Body): void => {
-    const { world } = game, power = powerOf(body, world);
-    if (!power) return;
+  const usePower = (body: Body, power: Power): void => {
+    const { world } = game;
     let points = 0;
     const targets = power.targets.map((b) => {
       const { x, y } = centroid(b);
@@ -157,7 +173,8 @@ export function createGame(seed: number): Game {
       longest = Math.max(longest, seconds);
     }
     game.danger = Math.max(0, Math.min(1, (longest - config.warnAfter) / (config.loseAfter - config.warnAfter)));
-    if (longest < config.loseAfter) return;
+    if (game.safe) game.danger = 0;
+    if (longest < config.loseAfter || game.safe) return;
     game.over = true;
     events.push({ type: 'over' });
   };
@@ -169,13 +186,17 @@ export function createGame(seed: number): Game {
 
   const game: Game = {
     world: createWorld(),
-    current: pickTier(random),
-    next: pickTier(random),
+    current: pickTier(random, known),
+    next: pickTier(random, known),
     held: 0,
     angle: 0,
     readiness: 1,
     score: 0,
     danger: 0,
+    known,
+    highest: start(known),
+    longest: 0,
+    safe: false,
     over: false,
     near: 0,
     blend: 1,
@@ -189,7 +210,7 @@ export function createGame(seed: number): Game {
       game.world.add(body);
       events.push({ type: 'shoot', body });
       game.current = game.next;
-      game.next = pickTier(random);
+      game.next = load();
       game.readiness = 0;
       return true;
     },
@@ -200,7 +221,7 @@ export function createGame(seed: number): Game {
       if (kept) game.current = kept;
       else {
         game.current = game.next;
-        game.next = pickTier(random);
+        game.next = load();
       }
       game.readiness = 0;
       events.push({ type: 'keep' });
@@ -229,12 +250,14 @@ export function createGame(seed: number): Game {
     reset(newSeed) {
       random = createRng(newSeed);
       game.world = createWorld();
-      game.current = pickTier(random);
-      game.next = pickTier(random);
+      game.current = load();
+      game.next = load();
       game.held = 0;
       game.readiness = 1;
       game.score = game.danger = game.near = 0;
       game.over = false;
+      game.highest = start(game.known);
+      game.longest = 0;
       above.clear();
       time = 0;
       events = [];

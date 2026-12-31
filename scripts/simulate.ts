@@ -41,7 +41,9 @@ function bestShot(game: Game, tier: number, powers: boolean): { value: number; a
 const [player = 'careful', ...seeds] = process.argv.slice(2);
 for (const seed of seeds.map(Number)) {
   const game = createGame(seed), random = createRng(seed + 999), born = Array(11).fill(0) as number[];
-  let shots = 0, swaps = 0, powers = 0;
+  let shots = 0, swaps = 0, powers = 0, row = 0;
+  /** How often each chain length ended, and each number of merging shots in a row. */
+  const chains = Array(8).fill(0) as number[], rows = Array(12).fill(0) as number[];
   while (!game.over && shots < 600) {
     if (player === 'careless') game.aim((random() * 2 - 1) * 1.25);
     else {
@@ -52,11 +54,13 @@ for (const seed of seeds.map(Number)) {
       }
       game.aim(shot.angle);
     }
+    let merged = false;
     if (game.shoot()) shots++;
     for (let i = 0; i < 54 && !game.over; i++) for (const e of game.update(1 / 60)) {
-      if (e.type === 'merge') born[e.to]++;
+      if (e.type === 'merge') { born[e.to]++; merged = true; chains[Math.min(7, e.chain)]++; }
       else if ((e.type as string) === 'power') powers++;
     }
+    if (merged) row++; else { rows[Math.min(11, row)]++; row = 0; }
   }
-  console.log(JSON.stringify({ player, seed, shots, score: game.score, swaps, powers, born }));
+  console.log(JSON.stringify({ player, seed, shots, score: game.score, swaps, powers, born, chains, rows }));
 }

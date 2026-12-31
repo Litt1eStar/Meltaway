@@ -1,5 +1,6 @@
 import type { GameEvent } from '../game/game';
 import * as bake from './bake';
+import { Music } from './music';
 import * as voices from './voices';
 
 const LOUDNESS = 1.5;
@@ -41,6 +42,9 @@ const STREAK = 2.4;
 
 /** Pitch of a hit for each material. Index 0 is unused. */
 const HIT_PITCH = [1, 1.08, 0.8, 1.32, 1.22, 1.12, 0.84, 1.18, 0.74, 1.24, 0.9];
+
+/** Length of the silence before a big merge. */
+const pauseBefore = (size: number): number => 0.05 + 0.008 * (size - BIG);
 
 /** All stored sounds, a few versions of each so nothing repeats exactly. */
 export interface Baked { squish: AudioBuffer[][]; slap: AudioBuffer[][]; plip: AudioBuffer[]; boom: AudioBuffer[] }
@@ -85,7 +89,7 @@ export function playMerge(ctx: BaseAudioContext, input: GainNode, baked: Baked, 
   let at = t;
   if (size >= BIG) {
     // Everything stops for a blink. The hit that follows feels much bigger.
-    const pause = 0.05 + 0.008 * (size - BIG), full = LOUDNESS;
+    const pause = pauseBefore(size), full = LOUDNESS;
     input.gain.cancelScheduledValues(t);
     input.gain.setValueAtTime(full, t);
     input.gain.linearRampToValueAtTime(full * 0.06, t + 0.012);
@@ -108,6 +112,7 @@ export class Sound {
   private input: GainNode | null = null;
   private volume: GainNode | null = null;
   private baked: Baked | null = null;
+  private music: Music | null = null;
   private hum: { gain: GainNode; tone: OscillatorNode[] } | null = null;
   private muted = false;
   private lastImpact = 0;
@@ -125,6 +130,8 @@ export class Sound {
         ({ input: this.input, volume: this.volume } = mixer(this.ctx));
         this.baked = bakeAll(this.ctx);
         this.hum = this.startHum(this.ctx, this.input);
+        // After the limiter of the effects, so the music never changes how a merge sounds.
+        this.music = new Music(this.ctx, this.volume);
       }
       if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
     };
@@ -149,16 +156,22 @@ export class Sound {
     if (this.volume && this.ctx) this.volume.gain.setTargetAtTime(off ? 0 : 0.7, this.ctx.currentTime, 0.03);
   }
 
-  react(events: GameEvent[], danger: number, near: number): void {
-    const { ctx, input, baked, hum } = this;
-    if (!ctx || !input || !baked || !hum || this.muted || ctx.state !== 'running') return;
+  /** `still` is true while a screen covers the game. */
+  react(events: GameEvent[], danger: number, near: number, still: boolean): void {
+    const { ctx, input, baked, hum, music } = this;
+    if (!ctx || !input || !baked || !hum || !music || this.muted || ctx.state !== 'running') return;
     const t = ctx.currentTime;
+    music.mood(danger, still);
+    music.update();
     for (const e of events) {
       if (e.type === 'shoot') play(ctx, input, t, any(baked.plip), 0.34, 1.12 - 0.09 * e.body.tier);
       else if (e.type === 'merge') {
         this.streak = t - this.lastMerge < STREAK ? this.streak + 1 : 0;
         this.streak = Math.max(this.streak, e.chain - 1);
         this.lastMerge = t;
+        const size = e.to || 11;
+        if (size >= BIG) music.hush(t, pauseBefore(size));
+        music.level = Math.max(music.level, Math.min(10, size));
         playMerge(ctx, input, baked, t, e.to, Math.min(this.streak, 10));
       } else if (e.type === 'over') voices.over(ctx, input, t + 0.1);
       else if (e.type === 'impact' && e.speed > 4 && t - this.lastImpact > 0.045) {
@@ -193,7 +206,18 @@ export class Sound {
     if (this.ctx && this.input && this.baked && !this.muted) play(this.ctx, this.input, this.ctx.currentTime, any(this.baked.plip), 0.16, 1.3 + Math.random() * 0.5);
   }
 
+  /** A discovery is shown: its own sound again, with bells. */
+  shine(tier: number): void {
+    if (!this.ctx || !this.input || this.muted) return;
+    const soft = this.ctx.createGain(), t = this.ctx.currentTime;
+    soft.gain.value = 0.55;
+    soft.connect(this.input);
+    voices.merge(this.ctx, soft, t + 0.1, tier, 1);
+    voices.chain(this.ctx, soft, t + 0.45, 4);
+  }
+
   restart(): void {
+    this.music?.restart();
     if (!this.ctx || !this.input || !this.baked || this.muted) return;
     this.streak = -1;
     // The old pile pops away from bottom to top.

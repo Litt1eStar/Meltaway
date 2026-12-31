@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, dot, exp, float, floor, fract, length, max, mix, positionLocal, positionWorld, pow, renderOutput, screenCoordinate, select, sin, smoothstep, sqrt, time, uniform, userData, varying, vec3, vec4 } from 'three/tsl';
+import { attribute, dot, exp, float, floor, fract, length, max, mix, positionLocal, positionWorld, pow, renderOutput, screenCoordinate, select, sin, smoothstep, sqrt, time, userData, varying, vec3, vec4 } from 'three/tsl';
 import { honey } from './honey';
 import { forMirror, mirror } from './light';
 import { metal } from './metal';
@@ -28,7 +28,7 @@ export const WAVES: { tight: number; speed: number; high: number; fade: number }
 /** Outline direction at the edge, zero in the middle. The mesh fills it in. */
 const tilt = (): Node => varying(attribute('tilt', 'vec2'));
 
-function surface(tier: number): Surface {
+export function surface(tier: number): Surface {
   const { tight, speed, high } = WAVES[tier];
   const lean = tilt(), edge = length(lean).min(1), at: Node = positionWorld.xy;
   const centre: Node = userData('centre', 'vec2'), radius: Node = userData('radius', 'float'), impact: Node = userData('impact', 'float'), age: Node = userData('age', 'float');
@@ -46,15 +46,12 @@ function surface(tier: number): Surface {
   return { normal: n, edge, local, thickness: n.z, at, radius, impact, seed: userData('seed', 'float') };
 }
 
-/** 1 normally. Lower dims the whole world. */
-export const brightness = uniform(1);
-
 /**
  * Turns light into the final screen colour, with a film-like limit on bright areas and fine moving grain that also hides colour steps.
  * Every material must end with this. Three.js can do it for the whole screen, but its extra pass took most of the frame on weak devices.
  */
 export const toScreen = (light: Node): Node =>
-  renderOutput(vec4(light.mul(brightness), 1), THREE.NeutralToneMapping, THREE.SRGBColorSpace).rgb.add(fract(sin(screenCoordinate.x.mul(12.9898).add(screenCoordinate.y.mul(78.233)).add(floor(time.mul(18)).mod(50).mul(3.7))).mul(43758.5453)).sub(0.5).mul(0.009));
+  renderOutput(vec4(light, 1), THREE.NeutralToneMapping, THREE.SRGBColorSpace).rgb.add(fract(sin(screenCoordinate.x.mul(12.9898).add(screenCoordinate.y.mul(78.233)).add(floor(time.mul(18)).mod(50).mul(3.7))).mul(43758.5453)).sub(0.5).mul(0.009));
 
 /** Finish a material. `solid` is 1 for blobs and 0 for the set, so reflections can tell them apart. */
 export function finish(material: THREE.NodeMaterial, light: Node, solid: number): void {

@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu';
 import type { Game, GameEvent } from '../game/game';
-import { brightness } from '../materials';
 import { lamps, mood, sway } from '../materials/light';
 import type { Body } from '../physics/body';
 import type { BlobLayer } from './blobMesh';
@@ -107,9 +106,8 @@ export class Feedback {
   }
 
   update(game: Game, dt: number): void {
-    // The warning fades in and out smoothly. Game over dims the world.
+    // The warning fades in and out smoothly.
     danger.value += ((game.over ? 0 : game.danger) - danger.value) * Math.min(1, dt * 8);
-    brightness.value += ((game.over ? 0.16 : 1) - brightness.value) * Math.min(1, dt * (game.over ? 2.5 : 9));
     this.slowLeft = Math.max(0, this.slowLeft - dt);
     // Slow down at once, speed up again gently.
     const goal = this.slowLeft > 0 ? 0.3 : 1;

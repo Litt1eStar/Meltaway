@@ -52,6 +52,10 @@ export class BlobMesh {
     this.group.add(this.mesh);
   }
 
+  private covered: THREE.Material | null = null;
+  /** Always draw with this material instead of its own. */
+  cover(material: THREE.Material): void { this.covered = material; }
+
   /** Waves start at (x, y) in the world. (px, py), up to length 1, pushes them to one side. */
   hit(x: number, y: number, strength: number, px = 0, py = 0): void {
     if (strength < this.impact) return;
@@ -82,7 +86,7 @@ export class BlobMesh {
     data.impact = this.impact;
     data.age += dt;
     data.melt = melt;
-    this.mesh.material = melt < 1 && tier > 1 ? meltingInto(tier) : materialFor(tier);
+    this.mesh.material = this.covered ?? (melt < 1 && tier > 1 ? meltingInto(tier) : materialFor(tier));
 
     const { n, pos, last } = this.body, p = this.smooth, out = this.position.array;
     let cx = 0, cy = 0;
