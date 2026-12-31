@@ -15,10 +15,14 @@ const distance = (a: Body, b: Body): number => {
 
 /** Space between the outline of `a` and a round `b`. The new blob still has the long shape of its parents. */
 function gap(a: Body, b: Body): number {
-  const c = centroid(b);
-  let near = Infinity;
-  for (let i = 0; i < a.n; i++) near = Math.min(near, Math.hypot(a.pos[2 * i] - c.x, a.pos[2 * i + 1] - c.y));
-  return near - b.radius;
+  const c = centroid(b), { pos, n } = a, m = 2 * n;
+  let near2 = Infinity;
+  for (let k = 0; k < m; k += 2) {
+    const dx = pos[k] - c.x, dy = pos[k + 1] - c.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < near2) near2 = d2;
+  }
+  return Math.sqrt(near2) - b.radius;
 }
 
 export interface Power { kind: 'pull' | 'eat' | 'upgrade'; targets: Body[] }
@@ -43,10 +47,16 @@ export function powersOf(made: Body, world: World, chain = 1): Power[] {
 
 /** Both blobs get the same push toward each other, shared by weight. */
 export function pullTogether(a: Body, b: Body): void {
-  const p = centroid(a), q = centroid(b), far = Math.hypot(q.x - p.x, q.y - p.y) || 1, dx = (q.x - p.x) / far, dy = (q.y - p.y) / far;
+  const p = centroid(a), q = centroid(b);
+  const ddx = q.x - p.x, ddy = q.y - p.y;
+  const far = Math.sqrt(ddx * ddx + ddy * ddy) || 1, dx = ddx / far, dy = ddy / far;
   const massA = a.n / a.invMass, massB = b.n / b.invMass, total = massA + massB;
-  for (const [body, push] of [[a, (config.pullSpeed * massB) / total], [b, (-config.pullSpeed * massA) / total]] as const) {
-    // A small hop, so it slides over the floor instead of rubbing on it.
-    for (let i = 0; i < body.n; i++) { body.vel[2 * i] += dx * push; body.vel[2 * i + 1] += dy * push + Math.abs(push) * 0.3; }
-  }
+  const pushA = (config.pullSpeed * massB) / total;
+  const vxA = dx * pushA, vyA = dy * pushA + Math.abs(pushA) * 0.3;
+  const aVel = a.vel, am = 2 * a.n;
+  for (let k = 0; k < am; k += 2) { aVel[k] += vxA; aVel[k + 1] += vyA; }
+  const pushB = (-config.pullSpeed * massA) / total;
+  const vxB = dx * pushB, vyB = dy * pushB + Math.abs(pushB) * 0.3;
+  const bVel = b.vel, bm = 2 * b.n;
+  for (let k = 0; k < bm; k += 2) { bVel[k] += vxB; bVel[k + 1] += vyB; }
 }

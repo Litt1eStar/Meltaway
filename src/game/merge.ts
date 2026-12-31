@@ -129,23 +129,56 @@ export class Melt {
   }
 }
 
+let cxBuf = new Float32Array(64);
+let cyBuf = new Float32Array(64);
+const facingBuf = new Float32Array(48);
+
 /** Matching blobs that nearly touch lean toward each other, most strongly on the sides that face. Returns how close the closest pair is, 0 to 1. */
 export function reachForMatches(world: World, dt: number): number {
   let closest = 0;
-  if (config.reachPull === 0) return closest;
-  const { bodies } = world;
-  for (let i = 0; i < bodies.length; i++) {
-    for (let j = i + 1; j < bodies.length; j++) {
-      const a = bodies[i], b = bodies[j];
-      if (a.tier !== b.tier || a.melt < 1 || b.melt < 1) continue;
-      const p = centroid(a), q = centroid(b);
-      const dx = q.x - p.x, dy = q.y - p.y, far = Math.hypot(dx, dy);
-      const near = 1 - (far - a.radius - b.radius) / (config.reachGap * a.radius);
-      if (near <= 0 || far < 1e-6) continue;
-      closest = Math.max(closest, Math.min(1, near));
-      const kick = config.reachPull * Math.min(1, near) * dt;
-      lean(a, p.x, p.y, dx / far, dy / far, kick);
-      lean(b, q.x, q.y, -dx / far, -dy / far, kick);
+  const { bodies } = world, count = bodies.length;
+  if (config.reachPull === 0 || count < 2) return closest;
+  if (count > cxBuf.length) {
+    let cap = cxBuf.length;
+    while (cap < count) cap *= 2;
+    cxBuf = new Float32Array(cap);
+    cyBuf = new Float32Array(cap);
+  }
+  for (let i = 0; i < count; i++) cxBuf[i] = NaN;
+  const gapRatio = config.reachGap, pull = config.reachPull * dt;
+  for (let i = 0; i < count; i++) {
+    const a = bodies[i];
+    if (a.melt < 1) continue;
+    const tier = a.tier, ar = a.radius;
+    for (let j = i + 1; j < count; j++) {
+      const b = bodies[j];
+      if (b.tier !== tier || b.melt < 1) continue;
+      if (Number.isNaN(cxBuf[i])) {
+        const { pos, n } = a, m = 2 * n;
+        let sx = 0, sy = 0;
+        for (let k = 0; k < m; k += 2) { sx += pos[k]; sy += pos[k + 1]; }
+        cxBuf[i] = sx / n; cyBuf[i] = sy / n;
+      }
+      if (Number.isNaN(cxBuf[j])) {
+        const { pos, n } = b, m = 2 * n;
+        let sx = 0, sy = 0;
+        for (let k = 0; k < m; k += 2) { sx += pos[k]; sy += pos[k + 1]; }
+        cxBuf[j] = sx / n; cyBuf[j] = sy / n;
+      }
+      const px = cxBuf[i], py = cyBuf[i], qx = cxBuf[j], qy = cyBuf[j];
+      const dx = qx - px, dy = qy - py;
+      const maxFar = ar + b.radius + gapRatio * ar;
+      const far2 = dx * dx + dy * dy;
+      if (far2 >= maxFar * maxFar || far2 < 1e-12) continue;
+      const far = Math.sqrt(far2);
+      const near = 1 - (far - ar - b.radius) / (gapRatio * ar);
+      if (near <= 0) continue;
+      const clamped = near > 1 ? 1 : near;
+      if (clamped > closest) closest = clamped;
+      const kick = pull * clamped;
+      const ux = dx / far, uy = dy / far;
+      lean(a, px, py, ux, uy, kick);
+      lean(b, qx, qy, -ux, -uy, kick);
     }
   }
   return closest;
@@ -153,13 +186,22 @@ export function reachForMatches(world: World, dt: number): number {
 
 /** Push a blob so its average speed changes by `kick`, with the facing side moving most. */
 function lean(b: Body, cx: number, cy: number, dx: number, dy: number, kick: number): void {
+  const { pos, vel, n } = b;
   let total = 0;
-  const facing = (i: number): number => Math.max(0, (b.pos[2 * i] - cx) * dx + (b.pos[2 * i + 1] - cy) * dy) ** 2;
-  for (let i = 0; i < b.n; i++) total += facing(i);
+  for (let i = 0, k = 0; i < n; i++, k += 2) {
+    const dot = (pos[k] - cx) * dx + (pos[k + 1] - cy) * dy;
+    const f = dot > 0 ? dot * dot : 0;
+    facingBuf[i] = f;
+    total += f;
+  }
   if (total < 1e-9) return;
-  for (let i = 0; i < b.n; i++) {
-    const share = (kick * b.n * facing(i)) / total;
-    b.vel[2 * i] += dx * share;
-    b.vel[2 * i + 1] += dy * share;
+  const scale = (kick * n) / total;
+  const ux = dx * scale, uy = dy * scale;
+  for (let i = 0, k = 0; i < n; i++, k += 2) {
+    const f = facingBuf[i];
+    if (f > 0) {
+      vel[k] += ux * f;
+      vel[k + 1] += uy * f;
+    }
   }
 }

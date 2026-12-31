@@ -63,6 +63,7 @@ export interface Game {
 
 /** Hits slower than this are not worth reacting to. */
 const IMPACT_SPEED = 2.5;
+const EMPTY_EVENTS: GameEvent[] = [];
 
 export function createGame(seed: number, known = TOP_TIER): Game {
   let random = createRng(seed);
@@ -71,8 +72,9 @@ export function createGame(seed: number, known = TOP_TIER): Game {
   let events: GameEvent[] = [];
   let flying: { body: Body; invMass: number }[] = [];
   /** Shots that were in the air at the start of this step. */
-  let landing = new Set<Body>();
-  let touching = new Set<string>();
+  const landing = new Set<Body>();
+  let touching = new Set<number>();
+  let touchingNext = new Set<number>();
   let melts: Melt[] = [];
   /** Merged blobs that can still continue a chain. */
   let chains = new Map<number, { count: number; left: number }>();
@@ -81,32 +83,52 @@ export function createGame(seed: number, known = TOP_TIER): Game {
   const above = new Map<number, number>();
 
   const landShots = (): void => {
-    landing = new Set(flying.map((f) => f.body));
-    flying = flying.filter(({ body, invMass }) => {
-      if (body.touched) body.invMass = invMass;
-      return !body.touched;
-    });
+    if (flying.length === 0) {
+      if (landing.size > 0) landing.clear();
+      return;
+    }
+    landing.clear();
+    let keep = 0;
+    for (let i = 0; i < flying.length; i++) {
+      const f = flying[i];
+      landing.add(f.body);
+      if (f.body.touched) f.body.invMass = f.invMass;
+      else flying[keep++] = f;
+    }
+    flying.length = keep;
   };
 
   const reportImpacts = (): void => {
-    const now = new Set<string>();
-    for (const c of game.world.contacts) {
-      const key = `${c.a.id}-${c.b?.id ?? 'wall'}`;
-      now.add(key);
+    touchingNext.clear();
+    const contacts = game.world.contacts;
+    for (let i = 0; i < contacts.length; i++) {
+      const c = contacts[i];
+      const key = c.a.id * 1e7 + (c.b ? c.b.id : 0);
+      touchingNext.add(key);
       if (c.speed > IMPACT_SPEED && !touching.has(key)) {
         // The shot is always the one that hits. Otherwise it is the smaller blob.
         const turn = c.b && (landing.has(c.b) || (!landing.has(c.a) && c.b.radius < c.a.radius)), body = turn ? c.b! : c.a, side = turn ? -1 : 1;
         events.push({ type: 'impact', body, other: turn ? c.a : c.b, shot: landing.has(body), x: c.x, y: c.y, speed: c.speed, nx: side * c.nx, ny: side * c.ny, slide: c.slide });
       }
     }
-    touching = now;
+    const prev = touching;
+    touching = touchingNext;
+    touchingNext = prev;
   };
 
   const mergeMatches = (): void => {
     if (!config.merging) return;
-    const { world } = game, used = new Set<Body>(), made: { body: Body; chain: number }[] = [];
+    const { world } = game;
+    const contacts = world.contacts;
+    let any = false;
+    for (let i = 0; i < contacts.length; i++) {
+      const { a, b } = contacts[i];
+      if (b && a.tier === b.tier && a.melt === 1 && b.melt === 1) { any = true; break; }
+    }
+    if (!any) return;
+    const used = new Set<Body>(), made: { body: Body; chain: number }[] = [];
     // Copy: adding and removing blobs must not disturb the list we read.
-    for (const { a, b, x, y } of [...world.contacts]) {
+    for (const { a, b, x, y } of [...contacts]) {
       if (!b || a.tier !== b.tier || a.melt < 1 || b.melt < 1 || used.has(a) || used.has(b)) continue;
       used.add(a).add(b);
       const chain = 1 + Math.max(chains.get(a.id)?.count ?? 0, chains.get(b.id)?.count ?? 0);
@@ -177,8 +199,17 @@ export function createGame(seed: number, known = TOP_TIER): Game {
   };
 
   const advanceMelts = (dt: number): void => {
-    melts = melts.filter((m) => !m.advance(dt));
-    for (const [id, c] of chains) if ((c.left -= dt) <= 0) chains.delete(id);
+    if (melts.length > 0) {
+      let keep = 0;
+      for (let i = 0; i < melts.length; i++) {
+        const m = melts[i];
+        if (!m.advance(dt)) melts[keep++] = m;
+      }
+      melts.length = keep;
+    }
+    if (chains.size > 0) {
+      for (const [id, c] of chains) if ((c.left -= dt) <= 0) chains.delete(id);
+    }
   };
 
   const game: Game = {
@@ -239,6 +270,7 @@ export function createGame(seed: number, known = TOP_TIER): Game {
         time -= step;
       }
       game.blend = Math.max(0, time / step);
+      if (events.length === 0) return EMPTY_EVENTS;
       const out = events;
       events = [];
       return out;
@@ -260,6 +292,7 @@ export function createGame(seed: number, known = TOP_TIER): Game {
       flying = [];
       landing.clear();
       touching.clear();
+      touchingNext.clear();
       melts = [];
       chains = new Map();
     },
