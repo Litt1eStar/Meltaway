@@ -1,5 +1,5 @@
 import { config } from '../config';
-import { centroid, createBody, polygonArea, type Body } from '../physics/body';
+import { centroid, createBody, polygonArea, updateRestMetrics, type Body } from '../physics/body';
 import type { World } from '../physics/world';
 import { TIER_RADIUS } from './tiers';
 
@@ -124,6 +124,7 @@ export class Melt {
     const { body, from, to } = this, s = smooth(t);
     body.melt = t;
     for (let k = 0; k < 2 * body.n; k++) body.rest[k] = from[k] + (to[k] - from[k]) * s;
+    updateRestMetrics(body);
     body.restArea = this.startArea + (this.endArea - this.startArea) * s;
   }
 }
