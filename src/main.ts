@@ -3,7 +3,7 @@ import { listenToPointer } from './input/pointer';
 import { BlobLayer } from './render/blobMesh';
 import { Feedback } from './render/feedback';
 import { LauncherView } from './render/launcherView';
-import { createQualityGuard, createStage } from './render/renderer';
+import { createQualityGuard, createStage, type Stage } from './render/renderer';
 import { prepareMaterials } from './render/prepare';
 import { createPane, createSet } from './render/scene';
 import { Sound } from './audio/sound';
@@ -11,6 +11,41 @@ import { Showcase } from './render/showcase';
 import { TOP_TIER } from './game/tiers';
 import { Hud, memory } from './ui/hud';
 import { Screens } from './ui/screens';
+
+/**
+ * A device may take the graphics away, for example a phone after switching apps. The picture then stays black,
+ * so load the page again, once the player can see it. If it happens again at once, say so instead of trying for ever.
+ */
+function recoverGraphics(stage: Stage, save: () => void): void {
+  const { renderer } = stage, report = renderer.onDeviceLost;
+  let leaving = false;
+  window.addEventListener('pagehide', () => { leaving = true; });
+  window.addEventListener('pageshow', () => { leaving = false; });
+  renderer.onDeviceLost = (info) => {
+    report.call(renderer, info);
+    if (leaving) return;
+    save();
+    const again = (): void => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', again);
+      if (Date.now() - Number(memory.get('lost')) < 15000) {
+        renderer.domElement.style.visibility = 'hidden';
+        showMessage('The graphics stopped working. Please close other tabs or apps and open the game again.');
+        return;
+      }
+      memory.set('lost', String(Date.now()));
+      location.reload();
+    };
+    document.addEventListener('visibilitychange', again);
+    again();
+  };
+}
+
+function showMessage(text: string): void {
+  const message = document.getElementById('message')!;
+  message.textContent = text;
+  message.hidden = false;
+}
 
 async function start(): Promise<void> {
   const params = new URLSearchParams(location.search);
@@ -47,6 +82,7 @@ async function start(): Promise<void> {
     collection: () => screens.toggleCollection(),
     settings: () => screens.toggleSettings(),
   });
+  recoverGraphics(stage, () => hud.finish());
   const screens: Screens = new Screens(stage, showcase, game, {
     opened: () => pointer.cancel(),
     shine: (tier) => sound.shine(tier),
@@ -115,7 +151,5 @@ async function start(): Promise<void> {
 
 start().catch((error: unknown) => {
   console.error(error);
-  const message = document.getElementById('message')!;
-  message.textContent = 'Sorry, this device could not start the graphics. Please try an up-to-date browser.';
-  message.hidden = false;
+  showMessage('Sorry, this device could not start the graphics. Please try an up-to-date browser.');
 });
