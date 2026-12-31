@@ -2,7 +2,7 @@ import { config } from '../config';
 import type { Game, GameEvent } from '../game/game';
 import type { Stage } from '../render/renderer';
 import { letters } from './lettering';
-import { MATERIALS } from './texts';
+import { chainOf, MATERIALS, PLAY } from './texts';
 import { Wheels } from './wheels';
 import './hud.css';
 
@@ -26,6 +26,8 @@ const make = (parent: HTMLElement, tag: string, name: string): HTMLElement => {
 export interface HudOptions {
   /** The score is counting. `fast` is 0 to 1. */
   tick(fast: number): void;
+  /** The best score was just passed. */
+  record(): void;
   collection(): void;
   settings(): void;
 }
@@ -48,12 +50,19 @@ export class Hud {
   /** Points still flying to the score. */
   private flying: { points: number; left: number }[] = [];
   private bestScore = Number(memory.get('best')) || 0;
+  /** The best score before this run. 0 in the very first one. */
+  before = this.bestScore;
+  private passed = false;
+  private readonly tip = make(this.root, 'div', 'tip gone');
+  /** Shots until the tip about keeping goes away. -1 before it was shown. */
+  private tipLeft = memory.get('tip') ? 0 : -1;
   private lastAriaScore = -1;
 
   constructor(private readonly stage: Stage, private readonly game: Game, private readonly options: HudOptions) {
     this.next.innerHTML = letters('next');
     this.keep.innerHTML = letters('keep');
-    this.hint.innerHTML = `<div class="logo">${letters('meltaway', 1.5)}</div><div class="words"><div>${letters(matchMedia('(pointer: coarse)').matches ? 'slide to aim, lift to shoot' : 'aim, then click to shoot')}</div><div class="second">${letters('tap the blob on top to keep it for later')}</div></div>`;
+    this.hint.innerHTML = `<div class="logo">${letters('meltaway', 1.5)}</div><div class="words"><div>${letters(matchMedia('(pointer: coarse)').matches ? 'slide to aim, lift to shoot' : 'aim, then click to shoot')}</div></div>`;
+    this.tip.innerHTML = letters(PLAY.keep);
     for (let i = 0; i < 10; i++) this.pops.push(make(this.root, 'div', 'pop'));
 
     const buttons = make(this.root, 'div', 'buttons');
@@ -62,7 +71,8 @@ export class Hud {
       b.innerHTML = icon;
       b.setAttribute('aria-label', label);
       b.title = label;
-      b.addEventListener('click', press);
+      // After a tap the button must not keep the keyboard, or Space would press it again instead of shooting.
+      b.addEventListener('click', (e) => { if (e.detail > 0) b.blur(); press(); });
       return b;
     };
     button('shelf', `${SHELF}<span>${letters('collection')}</span>`, 'Collection', () => options.collection());
@@ -73,8 +83,19 @@ export class Hud {
     window.addEventListener('resize', () => this.place());
   }
 
+  /** Go on with a saved run. `before` is the best score before it started. */
+  resume(before: number): void {
+    this.before = before;
+    this.hint.classList.add('gone');
+    this.settle();
+    this.passed = before > 0 && this.game.score > before;
+    this.showBest();
+  }
+
   react(events: GameEvent[]): void {
     if (events.length === 0) return;
+    // At once, because a phone may close the game at any moment.
+    if (this.game.score > this.bestScore) { this.bestScore = this.game.score; memory.set('best', String(this.bestScore)); }
     let scoreBox: DOMRect | null = null;
     for (let i = 0; i < events.length; i++) {
       const e = events[i];
@@ -85,11 +106,15 @@ export class Hud {
     }
     for (let i = 0; i < events.length; i++) {
       const e = events[i];
-      if (e.type === 'shoot') this.hint.classList.add('gone');
+      if (e.type === 'shoot') { this.hint.classList.add('gone'); this.moveTip(); }
+      else if (e.type === 'keep') { this.tipLeft = 0; memory.set('tip', '1'); this.tip.classList.add('gone'); }
       else if (e.type === 'over') this.settle();
       else if (e.type === 'discover' && !e.ever) this.announce(e.x, e.y, MATERIALS[e.tier].name);
       else if (e.type === 'merge' && !this.game.over) this.popup(e.x, e.y, e.points, e.chain, e.chain > 1 || e.to === 0 || e.to > 4, scoreBox!);
-      else if (e.type === 'power' && e.points && !this.game.over) this.popup(e.x, e.y + 0.8, e.points, 1, false, scoreBox!);
+      else if (e.type === 'power' && e.points && !this.game.over) {
+        this.popup(e.x, e.y + 0.8, e.points, 1, false, scoreBox!);
+        if (e.chained) this.announce(0, config.lineY * 0.72, PLAY.cleared, 18);
+      }
     }
   }
 
@@ -118,6 +143,15 @@ export class Hud {
     this.score.style.transform = `scale(${1 + 0.3 * Math.sqrt(fast)})`;
   }
 
+  /** The first time that keeping is useful: the loaded blob and the next one differ. */
+  private moveTip(): void {
+    if (this.tipLeft > 0 && --this.tipLeft === 0) this.tip.classList.add('gone');
+    if (this.tipLeft >= 0 || this.game.held || this.game.current === this.game.next) return;
+    this.tipLeft = 4;
+    memory.set('tip', '1');
+    this.tip.classList.remove('gone');
+  }
+
   /** Show the real score at once and forget points in the air. */
   settle(): void {
     this.flying = [];
@@ -129,6 +163,12 @@ export class Hud {
 
   private drawScore(): void {
     this.wheels.show(this.shown);
+    if (!this.passed && this.before > 0 && this.shown > this.before && !this.game.over) {
+      this.passed = true;
+      this.showBest();
+      this.score.classList.add('shine');
+      this.options.record();
+    }
     const s = this.game.score;
     if (s !== this.lastAriaScore) {
       this.lastAriaScore = s;
@@ -137,29 +177,31 @@ export class Hud {
   }
 
   private showBest(): void {
-    this.best.innerHTML = this.bestScore ? letters(`best ${this.bestScore}`) : '';
+    this.best.classList.toggle('new', this.passed);
+    this.best.innerHTML = this.passed ? letters(PLAY.record) : this.before ? letters(`best ${this.before}`) : '';
   }
 
-  /** Save the score. Returns the best one and whether this one is new. */
+  /** The best score, which `react` has already saved, and whether this run made it. */
   finish(): { best: number; record: boolean } {
-    const { score } = this.game, record = score > this.bestScore;
-    if (record) { this.bestScore = score; memory.set('best', String(score)); }
-    return { best: this.bestScore, record };
+    return { best: this.bestScore, record: this.game.score > this.before };
   }
 
   /** A clean start: show the real score and the best one. */
   restart(): void {
+    this.before = this.bestScore;
+    this.passed = false;
+    this.score.classList.remove('shine');
     this.settle();
     this.showBest();
   }
 
   /** The name of a material that is new in this run. */
-  private announce(x: number, y: number, name: string): void {
+  private announce(x: number, y: number, name: string, size = 26): void {
     const e = this.pops[this.pop++ % this.pops.length], p = this.stage.toPixels(Math.max(-2.6, Math.min(2.6, x)), Math.min(y + 1.1, config.lineY));
     e.innerHTML = `<i>${letters(name)}</i>`;
     e.style.left = `${p.x}px`;
     e.style.top = `${p.y}px`;
-    e.style.setProperty('--size', '26px');
+    e.style.setProperty('--size', `${size}px`);
     e.getAnimations().forEach((a) => a.cancel());
     e.animate([
       { opacity: 0, transform: 'translate(-50%,-50%) scale(.7)', easing: 'cubic-bezier(.2,.9,.3,1)' },
@@ -171,8 +213,8 @@ export class Hud {
 
   /** Points appear at the merge, wait a moment, and fly to the score. */
   private popup(x: number, y: number, points: number, chain: number, loud: boolean, box: DOMRect): void {
-    const e = this.pops[this.pop++ % this.pops.length], p = this.stage.toPixels(x, Math.min(y, config.lineY));
-    e.innerHTML = letters(`+${points}`) + (chain > 1 ? `<i>${letters(`×${chain}`)}</i>` : '');
+    const e = this.pops[this.pop++ % this.pops.length], p = this.stage.toPixels(chain > 1 ? Math.max(-2.4, Math.min(2.4, x)) : x, Math.min(y, config.lineY));
+    e.innerHTML = letters(`+${points}`) + (chain > 1 ? `<i>${letters(chainOf(chain))}</i>` : '');
     e.style.left = `${p.x}px`;
     e.style.top = `${p.y}px`;
     e.style.setProperty('--size', `${loud ? Math.min(34, 15 + points * 0.3) : 12}px`);

@@ -15,6 +15,9 @@ export const onSwap = (x: number, y: number): boolean => {
   return x * x + dy0 * dy0 <= 0.81 || dx1 * dx1 + dy1 * dy1 <= 0.49;
 };
 
+/** Aiming needs a place below the launcher, and not on the next and keep blobs or their labels. */
+export const canAim = (x: number, y: number): boolean => y <= config.launcherY && !(x > KEEP_PLACE.x - 0.6 && y > config.launcherY - 0.5);
+
 /** A blob at the launcher, already moving toward `angle` (0 is straight down). */
 export function loadedBody(tier: number, angle: number): Body {
   const b = createBody(tier, 0, config.launcherY, TIER_RADIUS[tier]);

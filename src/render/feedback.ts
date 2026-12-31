@@ -55,6 +55,9 @@ export class Feedback {
 
   constructor(private readonly stage: Stage, private readonly blobs: BlobLayer) {}
 
+  /** Go on with a saved run: the room has its light again. */
+  resume(highest: number): void { this.highest = highest; }
+
   /** Switch the lamps on again for a new run. */
   restart(): void {
     this.opening = 0;
@@ -82,7 +85,8 @@ export class Feedback {
         if (tier >= BIG_TIER) {
           const [r, g, b] = GLOW[e.to] ?? GLOW[0];
           this.big = Math.min(1, (tier - BIG_TIER + 1) / 4);
-          this.bigLeft = 0.45 + 0.35 * this.big;
+          // Aurora is the goal of the whole game, so its moment is twice as long.
+          this.bigLeft = tier >= 10 ? 1.7 : 0.45 + 0.35 * this.big;
           spotlight.at.value.set(e.x, e.y);
           spotlight.color.value.set(r, g, b);
         }
@@ -95,7 +99,7 @@ export class Feedback {
           this.zoomSpeed += 0.05 * (tier - CAMERA_TIER + 1);
           this.dipSpeed -= 0.5 * (tier - CAMERA_TIER + 1);
         }
-        if (tier >= BIG_TIER) this.slowLeft = 0.16 + 0.07 * (tier - BIG_TIER);
+        if (tier >= BIG_TIER) this.slowLeft = tier >= 10 ? 0.75 : 0.16 + 0.07 * (tier - BIG_TIER);
       }
     }
   }

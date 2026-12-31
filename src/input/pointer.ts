@@ -1,11 +1,13 @@
 import { config } from '../config';
-import { onSwap } from '../game/launcher';
+import { canAim, onSwap } from '../game/launcher';
 
 export interface PointerTarget {
   toWorld(clientX: number, clientY: number): { x: number; y: number };
   aim(angle: number): void;
   shoot(): void;
   swap(): void;
+  /** Skips the opening. Returns true when it did, and the tap then does nothing else. */
+  skip(): boolean;
 }
 
 export interface PointerState {
@@ -16,7 +18,7 @@ export interface PointerState {
 }
 
 /**
- * Touch: slide to aim, lift to shoot. Mouse: move to aim, click to shoot. Releasing on the launcher cancels.
+ * Touch: slide to aim, lift to shoot. Mouse: move to aim, click to shoot. Releasing on the launcher or above it cancels.
  * Pressing and releasing on the launcher or the keep slot swaps. */
 export function listenToPointer(element: HTMLElement, target: PointerTarget): PointerState {
   let active: number | null = null, onSlot = false, pressedSlot = false;
@@ -25,7 +27,7 @@ export function listenToPointer(element: HTMLElement, target: PointerTarget): Po
   const point = (e: PointerEvent): void => {
     const { x, y } = target.toWorld(e.clientX, e.clientY);
     onSlot = onSwap(x, y);
-    state.aiming = !onSlot;
+    state.aiming = !onSlot && canAim(x, y);
     if (state.aiming) target.aim(Math.atan2(x, config.launcherY - y));
   };
 
@@ -43,8 +45,9 @@ export function listenToPointer(element: HTMLElement, target: PointerTarget): Po
     if (e.pointerId !== active) return;
     active = null;
     point(e);
-    if (state.aiming) target.shoot();
-    else if (pressedSlot) target.swap();
+    if (target.skip()) { /* only that */ }
+    else if (state.aiming) target.shoot();
+    else if (pressedSlot && onSlot) target.swap();
     if (e.pointerType !== 'mouse') state.aiming = false;
   });
   element.addEventListener('pointercancel', (e) => {

@@ -72,6 +72,8 @@ export class BlobMesh {
   body: Body;
   /** 1 right after a hard hit, fading to 0. */
   impact = 0;
+  /** How close this blob is to ending the run, 0 to 1. It glows with it. */
+  alarm = 0;
   /** A ripple that will arrive after `wait` seconds. */
   private coming = 0;
   private comingX = 0;
@@ -100,7 +102,7 @@ export class BlobMesh {
     geometry.setAttribute('tilt', this.tilt);
     geometry.setIndex(new THREE.BufferAttribute(indexFor(body.n), 1));
     this.mesh = new THREE.Mesh(geometry, materialFor(body.tier));
-    this.mesh.userData = { radius: body.radius, centre: new THREE.Vector2(), hit: new THREE.Vector2(), push: new THREE.Vector2(), age: 9, impact: 0, melt: body.melt, seed: (body.id * 0.618) % 1 };
+    this.mesh.userData = { radius: body.radius, centre: new THREE.Vector2(), hit: new THREE.Vector2(), push: new THREE.Vector2(), age: 9, impact: 0, alarm: 0, melt: body.melt, seed: (body.id * 0.618) % 1 };
     this.mesh.frustumCulled = false;
     this.group.add(this.mesh);
   }
@@ -108,7 +110,7 @@ export class BlobMesh {
   /** Reuse this mesh for another body with the same point count `n`. */
   rebind(body: Body): void {
     this.body = body;
-    this.impact = 0;
+    this.impact = this.alarm = 0;
     this.coming = 0;
     this.comingX = 0;
     this.comingY = 0;
@@ -125,7 +127,7 @@ export class BlobMesh {
     data.hit.set(0, 0);
     data.push.set(0, 0);
     data.age = 9;
-    data.impact = 0;
+    data.impact = data.alarm = 0;
     data.melt = body.melt;
     data.seed = (body.id * 0.618) % 1;
     this.mesh.material = materialFor(body.tier);
@@ -163,6 +165,7 @@ export class BlobMesh {
     }
     const data = this.mesh.userData, { melt, tier } = this.body;
     data.impact = this.impact;
+    data.alarm += (this.alarm - data.alarm) * Math.min(1, dt * 8);
     data.age += dt;
     data.melt = melt;
     this.mesh.material = this.covered ?? (melt < 1 && tier > 1 ? meltingInto(tier) : materialFor(tier));
@@ -253,13 +256,15 @@ export class BlobMesh {
  */
 interface Strand { mesh: BlobMesh; home: number; angle: number; size: number; wait: number; x: number; y: number; vx: number; vy: number; time: number; attached: boolean }
 /** A blob that is no longer in the game and shrinks away, into `home` if it was eaten. */
-interface Leaving { blob: BlobMesh; x: number; y: number; time: number; home: Body | null }
+interface Leaving { blob: BlobMesh; x: number; y: number; time: number; /** Seconds. */ long: number; home: Body | null }
 
 /** Keeps one mesh for every blob in the world. */
 export class BlobLayer {
   readonly group = new THREE.Group();
   /** Called when a loose drop falls back in. */
   onReturn: () => void = () => {};
+  /** How close a blob is to ending the run, 0 to 1. */
+  dangerOf: (id: number) => number = () => 0;
   private readonly blobs = new Map<number, BlobMesh>();
   private readonly pool = new Map<number, BlobMesh[]>();
   private readonly alive = new Set<number>();
@@ -303,7 +308,7 @@ export class BlobLayer {
         if (!blob) return;
         this.blobs.delete(t.id);
         blob.group.position.z = 0.5;
-        this.leaving.push({ blob, x: t.x, y: t.y, time: -0.05 * i, home: e.body });
+        this.leaving.push({ blob, x: t.x, y: t.y, time: -0.05 * i, long: 0.3, home: e.body });
       });
     }
   }
@@ -348,12 +353,13 @@ export class BlobLayer {
         blob = this.acquire(body);
         this.blobs.set(body.id, blob);
       }
+      blob.alarm = this.dangerOf(body.id);
       blob.update(blend, dt, version, asleep);
     }
     for (const [id, blob] of this.blobs) {
       if (alive.has(id)) continue;
       this.blobs.delete(id);
-      if (this.clearing || blob.body.tier === TOP_TIER) { const { x, y } = centroid(blob.body); this.leaving.push({ blob, x, y, time: -0.022 * Math.max(0, y), home: null }); }
+      if (this.clearing || blob.body.tier === TOP_TIER) { const { x, y } = centroid(blob.body); this.leaving.push({ blob, x, y, time: this.clearing ? -0.022 * Math.max(0, y) : 0, long: this.clearing ? 0.3 : 0.9, home: null }); } // two auroras take their time
       else this.remove(blob);
     }
     this.clearing = false;
@@ -363,7 +369,7 @@ export class BlobLayer {
       for (let i = 0; i < this.leaving.length; i++) {
         const l = this.leaving[i];
         l.time += dt;
-        const t = Math.max(0, l.time / 0.3), size = Math.max(0.001, 1 + 0.5 * t - 1.5 * t * t * t);
+        const t = Math.max(0, l.time / l.long), size = Math.max(0.001, 1 + 0.5 * t - 1.5 * t * t * t);
         l.blob.group.scale.setScalar(size);
         const to = l.home ? centroid(l.home) : l, k = Math.min(1, t * t);
         l.blob.group.position.x = l.x * (1 - size) + (to.x - l.x) * k;

@@ -17,4 +17,10 @@ export async function handOver(x: number, y: number, size: number): Promise<void
   setTimeout(removeLoader, 450);
 }
 
+/** Fade out without the falling drop. */
+export function fadeLoader(): void {
+  loader?.classList.add('gone');
+  setTimeout(removeLoader, 450);
+}
+
 export function removeLoader(): void { loader?.remove(); }

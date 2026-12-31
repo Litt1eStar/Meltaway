@@ -34,6 +34,17 @@ This section replaces anything below that disagrees with it.
 - **Chains** of five or more clear small blobs around the new one.
 - **Not wanted by the user:** sharing, a daily game, coins, a shop, levels.
 
+### After the independent review (2027-01-01)
+
+- **Sizes.** Every material is 1.235 times as big as the one before (was 1.26), so a merge frees about 24% of the space and Aurora can be reached. This replaces the radii in 2.3 and the 20% in 2.4.
+- **Aurora** is the goal of the game, and making one is its biggest moment. Two of them still vanish, but the game no longer promises it.
+- **A run is never lost.** It is saved when the page is hidden and goes on later. The best score is saved at once.
+- **Early taps count.** A shot or a keep during reloading happens as soon as the launcher is ready.
+- **Danger** also lights the blob that is above the line.
+- **Passing the best score** is a golden moment during play.
+- **Keep** is explained once, when it first makes sense, and no longer on the start screen.
+- **Keyboard:** arrows, Space, Up and Escape.
+
 ## 1. Summary
 
 Meltaway is a cozy drop and merge game that runs in the browser. You aim from the top centre of a container and shoot soft blobs into it. They squash, bulge and press flat against each other. When two of the same kind touch, they melt together and transform into the next material.

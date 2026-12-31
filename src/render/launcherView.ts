@@ -32,7 +32,7 @@ class Waiting {
     if (!this.mesh) return;
     this.pop = Math.min(1, this.pop + dt / 0.3);
     this.mesh.update(1, dt, 0, true);
-    this.mesh.group.scale.setScalar(Math.max(0.001, (0.36 / Math.sqrt(TIER_RADIUS[tier])) * (1 + 2.7 * (this.pop - 1) ** 3 + 1.7 * (this.pop - 1) ** 2)));
+    this.mesh.group.scale.setScalar(Math.max(0.001, (0.42 / Math.sqrt(TIER_RADIUS[tier])) * (1 + 2.7 * (this.pop - 1) ** 3 + 1.7 * (this.pop - 1) ** 2)));
   }
 }
 
@@ -74,7 +74,7 @@ export class LauncherView {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64), material);
     this.ring.layers.set(HELPERS);
     this.group.add(this.ring);
-    this.slot = new THREE.Mesh(new THREE.RingGeometry(0.29, 0.31, 48), material);
+    this.slot = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.36, 48), material);
     this.slot.layers.set(HELPERS);
     this.slot.position.set(KEEP_PLACE.x, KEEP_PLACE.y, 0);
     this.group.add(this.slot);

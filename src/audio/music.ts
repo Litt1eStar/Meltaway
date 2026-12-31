@@ -28,6 +28,8 @@ export class Music {
   private readonly echo: GainNode;
   private readonly noise: AudioBuffer;
   private step = 0;
+  /** The very first chord comes in quickly, so the player hears at once that there is music. */
+  private first = true;
   private next = -1;
   private danger = 0;
   private lastDanger = -1;
@@ -107,6 +109,21 @@ export class Music {
     o.stop(t + attack + length + 0.02);
   }
 
+  /** A soft note at the same loudness until `length`, where it fades while the next one comes in. */
+  private held(freq: number, t: number, gain: number, attack: number, length: number, detune: number): void {
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.value = freq;
+    o.detune.value = detune;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.setValueAtTime(gain, t + length);
+    g.gain.linearRampToValueAtTime(0, t + length + 1.4);
+    o.connect(g).connect(this.bus);
+    o.start(t);
+    o.stop(t + length + 1.45);
+  }
+
   private air(t: number, freq: number, gain: number, length: number): void {
     const s = this.ctx.createBufferSource(), b = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = this.noise;
@@ -130,7 +147,13 @@ export class Music {
     // 1 water: a breath of two notes. 6 ink: the full chord. 8 lava: a deep floor under it.
     if (step % (2 * BAR) === 0) {
       const notes = level >= 6 ? chord.pad : chord.pad.slice(0, 2), loud = level >= 6 ? 0.075 : 0.06;
-      for (const [name, octave] of notes) for (const detune of [-6, 7]) this.note(f(name, octave), t, loud, 1.4, hold * 1.05, 'triangle', 0, detune);
+      // With only water and honey nothing else plays, so the chord must last until the next one, or there would be silence.
+      const alone = this.level < 3, attack = this.first ? 0.25 : 1.4;
+      for (const [name, octave] of notes) for (const detune of [-6, 7]) {
+        if (alone) this.held(f(name, octave), t, 0.72 * loud, attack, hold, detune);
+        else this.note(f(name, octave), t, loud, attack, hold * 1.05, 'triangle', 0, detune);
+      }
+      this.first = false;
       if (level >= 8) this.note(f(...chord.low) / 2, t, 0.2, 0.5, hold, 'sine');
     }
     // 2 honey: single drops, far apart.

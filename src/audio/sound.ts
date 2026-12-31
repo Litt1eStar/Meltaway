@@ -1,5 +1,6 @@
 import type { GameEvent } from '../game/game';
 import * as bake from './bake';
+import { Missed } from './missed';
 import { Music } from './music';
 import * as voices from './voices';
 
@@ -58,11 +59,11 @@ const RECIPES: (() => Float32Array)[] = [
   ...[0, 0.5, 1].map((size) => () => bake.boom(RATE, size)),
 ];
 const ready: Float32Array[] = [];
-/** Calculate one sound at a time between frames, so the first tap does not freeze the game. */
+/** Calculate one sound at a time while the graphics load. `bakeAll` does the rest. */
 export function bakeAhead(): void {
   if (ready.length === RECIPES.length) return;
   ready.push(RECIPES[ready.length]());
-  setTimeout(bakeAhead, 30);
+  setTimeout(bakeAhead);
 }
 export function bakeAll(ctx: BaseAudioContext): Baked {
   while (ready.length < RECIPES.length) ready.push(RECIPES[ready.length]());
@@ -112,7 +113,10 @@ export type Loud = 'music' | 'sounds';
 const gainOf = (kind: Loud, v: number): number => (kind === 'music' ? v / 0.7 : v) ** 2;
 const HUM_RATIOS = [1, 1.503, 2.01];
 
-/** Turns game events into sound. Browsers only allow sound after the first touch. */
+/**
+ * Turns game events into sound. Browsers only allow sound after the first touch, so everything is built while the game loads,
+ * and that touch only has to switch it on.
+ */
 export class Sound {
   private ctx: AudioContext | null = null;
   private input: GainNode | null = null;
@@ -126,31 +130,38 @@ export class Sound {
   private streak = -1;
   private lastMerge = -9;
   private lastNear = -1;
+  private readonly missed = new Missed();
 
   /** 0 to 1, chosen by the player. */
   constructor(readonly volume: Record<Loud, number>) {
     bakeAhead();
     const wake = (): void => {
-      if (!this.ctx) {
-        this.ctx = new AudioContext({ latencyHint: 'interactive' });
-        const { input, sounds, volume } = mixer(this.ctx), music = this.ctx.createGain();
-        this.input = input;
-        music.connect(volume);
-        this.loudness = { music, sounds };
-        for (const kind of ['music', 'sounds'] as const) this.loudness[kind].gain.value = gainOf(kind, this.volume[kind]);
-        this.baked = bakeAll(this.ctx);
-        this.hum = this.startHum(this.ctx, this.input);
-        // After the limiter of the effects, so the music never changes how a merge sounds.
-        this.music = new Music(this.ctx, music);
-      }
-      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
+      if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
     };
-    for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, wake, { capture: true });
+    // A finger only counts when it lifts, a mouse when it presses. Phones differ in which of these events they accept.
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(type, wake, { capture: true });
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
       void (document.hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
     });
   }
+
+  /** Build everything that makes sound. Call once, before play starts. */
+  prepare(): void {
+    const ctx = new AudioContext({ latencyHint: 'interactive' }), { input, sounds, volume } = mixer(ctx), music = ctx.createGain();
+    music.connect(volume);
+    this.loudness = { music, sounds };
+    for (const kind of ['music', 'sounds'] as const) this.loudness[kind].gain.value = gainOf(kind, this.volume[kind]);
+    this.baked = bakeAll(ctx);
+    this.hum = this.startHum(ctx, input);
+    // After the limiter of the effects, so the music never changes how a merge sounds.
+    this.music = new Music(ctx, music);
+    this.input = input;
+    this.ctx = ctx;
+  }
+
+  /** Before the first touch the clock stands still. Everything started then would play at once later. */
+  private get on(): boolean { return this.ctx?.state === 'running'; }
 
   /** Two matching blobs that almost touch: a low hum that rises. The merge then feels like a release. */
   private startHum(ctx: AudioContext, out: AudioNode): { gain: GainNode; tone: OscillatorNode[] } {
@@ -168,17 +179,19 @@ export class Sound {
 
   /** One merge, to hear the chosen loudness. */
   sample(): void {
-    if (this.ctx && this.input && this.baked) playMerge(this.ctx, this.input, this.baked, this.ctx.currentTime, 4, 0);
+    if (this.on && this.ctx && this.input && this.baked) playMerge(this.ctx, this.input, this.baked, this.ctx.currentTime, 4, 0);
   }
 
   /** `still` is true while a screen covers the game. */
   react(events: GameEvent[], danger: number, near: number, still: boolean): void {
     const { ctx, input, baked, hum, music } = this;
-    if (!ctx || !input || !baked || !hum || !music || ctx.state !== 'running') return;
+    if (!ctx || !input || !baked || !hum || !music) return;
+    const now = performance.now() / 1000;
+    if (!this.on) { this.missed.add(events, now); return; }
     const t = ctx.currentTime;
     music.mood(danger, still);
     music.update();
-    for (const e of events) {
+    for (const e of [...this.missed.take(now), ...events]) {
       if (e.type === 'shoot') play(ctx, input, t, any(baked.plip), 0.34, 1.12 - 0.09 * e.body.tier);
       else if (e.type === 'merge') {
         this.streak = t - this.lastMerge < STREAK ? this.streak + 1 : 0;
@@ -215,19 +228,19 @@ export class Sound {
 
   /** The score is counting. `fast` is 0 to 1. */
   tick(fast: number): void {
-    if (!this.ctx || !this.input || !this.baked || this.ctx.currentTime - this.lastTick < 0.045) return;
+    if (!this.on || !this.ctx || !this.input || !this.baked || this.ctx.currentTime - this.lastTick < 0.045) return;
     this.lastTick = this.ctx.currentTime;
     play(this.ctx, this.input, this.lastTick, this.baked.plip[0], 0.035 + 0.03 * fast, 2.3 + 0.7 * fast);
   }
 
   /** A loose drop fell back into its blob. */
   plip(): void {
-    if (this.ctx && this.input && this.baked) play(this.ctx, this.input, this.ctx.currentTime, any(this.baked.plip), 0.16, 1.3 + Math.random() * 0.5);
+    if (this.on && this.ctx && this.input && this.baked) play(this.ctx, this.input, this.ctx.currentTime, any(this.baked.plip), 0.16, 1.3 + Math.random() * 0.5);
   }
 
   /** A discovery is shown: its own sound again, with bells. */
   shine(tier: number): void {
-    if (!this.ctx || !this.input) return;
+    if (!this.on || !this.ctx || !this.input) return;
     const soft = this.ctx.createGain(), t = this.ctx.currentTime;
     soft.gain.value = 0.55;
     soft.connect(this.input);
@@ -235,9 +248,22 @@ export class Sound {
     voices.chain(this.ctx, soft, t + 0.45, 4);
   }
 
+  /** The best score was passed: bells that climb twice. */
+  record(): void {
+    if (!this.on || !this.ctx || !this.input) return;
+    const soft = this.ctx.createGain(), t = this.ctx.currentTime;
+    soft.gain.value = 0.6;
+    soft.connect(this.input);
+    voices.chain(this.ctx, soft, t, 2);
+    voices.chain(this.ctx, soft, t + 0.22, 5);
+  }
+
+  /** Go on with a saved run: the music has all its layers again. */
+  resume(highest: number): void { if (this.music) this.music.level = highest; }
+
   restart(): void {
     this.music?.restart();
-    if (!this.ctx || !this.input || !this.baked) return;
+    if (!this.on || !this.ctx || !this.input || !this.baked) return;
     this.streak = -1;
     // The old pile pops away from bottom to top.
     for (let i = 0; i < 7; i++) play(this.ctx, this.input, this.ctx.currentTime + i * 0.045, any(this.baked.plip), 0.2, 0.7 + i * 0.13);
