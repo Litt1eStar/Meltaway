@@ -11,7 +11,7 @@ export class Lightning {
   private readonly bolts: { mesh: THREE.Mesh; from: { x: number; y: number }; to: { x: number; y: number }; time: number; shape: number }[] = [];
 
   constructor() {
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 6; i++) {
       const strength = uniform(0), across: Node = abs((uv() as Node).x.sub(0.5)).mul(2);
       const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
       const glow = vec3(0.95, 0.98, 1).mul(exp(across.mul(across).mul(-160))).add(vec3(0.22, 0.42, 1).mul(exp(across.mul(-5)).sub(exp(float(-5)))).mul(0.7));

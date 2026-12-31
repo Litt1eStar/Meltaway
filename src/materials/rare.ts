@@ -106,23 +106,23 @@ export const lava: Material = (s) => {
 
 /** Storm: a glass ball with real weather in it. Three layers of cloud, lit from above, with lightning between them. */
 export const storm: Material = (s) => {
-  const t = time.mul(0.01), beat = time.mul(0.75).add(s.seed.mul(9)), strike = floor(beat), dice = fract(sin(strike.mul(91.7).add(s.seed.mul(43))).mul(4375.5));
+  const t = time.mul(0.01), beat = time.mul(1.05).add(s.seed.mul(9)), strike = floor(beat), dice = fract(sin(strike.mul(91.7).add(s.seed.mul(43))).mul(4375.5));
   // Lightning strikes at random moments, each time in another place. A hit always sets one off.
-  const flicker = exp(fract(beat).mul(-7)).mul(smoothstep(0.24, 0.28, dice)).mul(sin(time.mul(70)).mul(0.25).add(0.75)).add(s.impact.mul(0.9));
-  let c: Node = through(s, 1.12).light.mul(vec3(0.1, 0.13, 0.19));
+  const flicker = exp(fract(beat).mul(-4.6)).mul(smoothstep(0.12, 0.16, dice)).mul(sin(time.mul(70)).mul(0.25).add(0.75)).add(s.impact.mul(0.9));
+  let c: Node = through(s, 1.12).light.mul(vec3(0.045, 0.085, 0.2));
   const cloudLit = lit(s, 0.7).mul(0.9).add(0.12).toVar();
   const layer = (depth: number, speed: number, shade: number): void => {
     const p = place(s, depth).mul(0.068).add(depth * 0.37).add(vec2(t.mul(speed), 0)), roll = noise(p).rg.sub(0.5), q = p.mul(1.6).add(roll.mul(0.42));
     const n = noise(q).r, thick = smoothstep(0.34, 0.78, n);
     // A cloud is bright where it is thinner toward the lamp.
     const sun = n.sub(noise(q.add(vec2(-0.028, 0.04))).r).mul(4.2).add(0.42).clamp(0.05, 1.4).mul(cloudLit);
-    c = mix(c, vec3(0.33, 0.37, 0.45).mul(sun).mul(shade).add(vec3(0.42, 0.5, 1).mul(flicker).mul(n.mul(n)).mul(1.1)), thick.mul(0.86));
+    c = mix(c, vec3(0.085, 0.15, 0.37).mul(sun).mul(shade).add(vec3(0.3, 0.46, 1).mul(flicker).mul(n.mul(n)).mul(2.6)), thick.mul(0.86));
   };
   layer(1.1, 0.7, 0.5);
   const p07 = place(s, 0.7);
   const path = noise(p07.mul(0.062).add(vec2(dice.mul(3.7), dice.mul(1.9)))), fine = noise(p07.mul(0.3)).g;
   const bolt = abs(path.r.add(fine.sub(0.5).mul(0.06)).sub(0.5));
-  c = c.add(vec3(0.75, 0.84, 1).mul(exp(bolt.mul(-150)).mul(7).add(exp(bolt.mul(-26)).mul(0.9))).mul(smoothstep(0.3, 0.55, path.g)).mul(flicker));
+  c = c.add(vec3(0.75, 0.84, 1).mul(exp(bolt.mul(-130)).mul(11).add(exp(bolt.mul(-22)).mul(1.5))).mul(smoothstep(0.24, 0.45, path.g)).mul(flicker));
   layer(0.6, -1.1, 0.8);
   layer(0.12, 1.5, 1.1);
   return polish(s, c, 0.04);

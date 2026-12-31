@@ -25,7 +25,7 @@ function gap(a: Body, b: Body): number {
   return Math.sqrt(near2) - b.radius;
 }
 
-export interface Power { kind: 'pull' | 'eat' | 'upgrade'; targets: Body[] }
+export interface Power { kind: 'pull' | 'eat' | 'upgrade'; targets: Body[]; /** Only possible because of a long chain. */ chained?: boolean }
 
 /**
  * What a material does at the moment a merge makes it. The choice is always the nearest or the touching blobs, never random, so players can plan.
@@ -39,7 +39,7 @@ export function powersOf(made: Body, world: World, chain = 1): Power[] {
     .map((o) => o.body);
   const list: Power[] = [];
   const eats = Math.max(EATS[made.tier] ?? 0, CHAIN_EATS[Math.min(chain, CHAIN_EATS.length - 1)]), reach = config.eatReach + (chain >= 5 ? config.chainReach : 0);
-  list.push({ kind: 'eat', targets: others.filter((b) => b.tier <= eats && b.tier < made.tier && gap(made, b) < reach) });
+  list.push({ kind: 'eat', chained: chain >= 5, targets: others.filter((b) => b.tier <= eats && b.tier < made.tier && gap(made, b) < reach) });
   if (made.tier === METAL) list.push({ kind: 'pull', targets: others.filter((b) => b.tier === METAL && distance(made, b) < config.pullReach).slice(0, 1) });
   if (made.tier === STORM) list.push({ kind: 'upgrade', targets: others.filter((b) => b.tier < STORM - 1 && !list[0].targets.includes(b)).slice(0, 1 + chain) });
   return list.filter((p) => p.targets.length > 0);

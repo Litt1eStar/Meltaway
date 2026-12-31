@@ -1,12 +1,12 @@
 import { config } from '../config';
-import { centroid, type Body } from '../physics/body';
+import { centroid, createBody, pointCount, type Body } from '../physics/body';
 import { createWorld, type World } from '../physics/world';
 import { hitsPile, loadedBody } from './launcher';
 import { fuse, grow, Melt, meltHurry, meltSeconds, reachForMatches } from './merge';
 import { powersOf, pullTogether, type Power } from './powers';
 import { createRng } from './rng';
 import { mergePoints } from './score';
-import { LOAD_WEIGHTS, TOP_TIER, pickTier } from './tiers';
+import { LOAD_WEIGHTS, TIER_RADIUS, TOP_TIER, pickTier } from './tiers';
 
 export type GameEvent =
   | { type: 'shoot'; body: Body }
@@ -17,12 +17,22 @@ export type GameEvent =
   | { type: 'impact'; body: Body; other: Body | null; shot: boolean; x: number; y: number; speed: number; nx: number; ny: number; slide: number }
   /** `to` is 0 and `body` is null when two top blobs vanish. */
   | { type: 'merge'; from: number; to: number; body: Body | null; x: number; y: number; chain: number; points: number }
-  /** `body` was just made and does something to `targets`. An upgraded target gets the new body `into`. */
-  | { type: 'power'; kind: Power['kind']; body: Body; x: number; y: number; targets: { id: number; tier: number; x: number; y: number; into: Body | null }[]; points: number }
+  /** `body` was just made and does something to `targets`. An upgraded target gets the new body `into`. `chained` is true when only a long chain made it possible. */
+  | { type: 'power'; kind: Power['kind']; chained: boolean; body: Body; x: number; y: number; targets: { id: number; tier: number; x: number; y: number; into: Body | null }[]; points: number }
   /** The first time `tier` is made in this run. `ever` is true when it was never made before at all. */
   | { type: 'discover'; tier: number; ever: boolean; body: Body; x: number; y: number }
   | { type: 'keep' }
   | { type: 'over' };
+
+/** Goes up when the sizes or rules change so much that an old pile no longer fits. */
+const SAVE_VERSION = 1;
+/** A run as plain numbers, to go on later. */
+export interface SavedRun {
+  v: number;
+  current: number; next: number; held: number;
+  score: number; highest: number; longest: number;
+  blobs: { tier: number; touched: boolean; melting: boolean; pos: number[]; vel: number[] }[];
+}
 
 export interface Game {
   world: World;
@@ -54,6 +64,16 @@ export interface Game {
   shoot(): boolean;
   /** Keep the loaded blob for later, or trade it for the kept one. Returns false while reloading. */
   swap(): boolean;
+  /** Like `shoot` and `swap`, but during reloading they wait until the launcher is ready. A shot keeps the angle it was made with. */
+  shootSoon(): void;
+  swapSoon(): void;
+  /** Forget what is waiting for the launcher. */
+  cancel(): void;
+  /** 0 is safe, 1 ends the run: how long this blob has been above the line. */
+  dangerOf(id: number): number;
+  snapshot(): SavedRun;
+  /** Go on with a saved run. Returns false and changes nothing when it cannot be used. */
+  restore(saved: unknown): boolean;
   /** Finish reloading at once. */
   reload(): void;
   /** `realTime` is the time that really passed when `dt` is slowed down, so slow motion never delays reloading. */
@@ -64,6 +84,17 @@ export interface Game {
 /** Hits slower than this are not worth reacting to. */
 const IMPACT_SPEED = 2.5;
 const EMPTY_EVENTS: GameEvent[] = [];
+
+/** A save may be old, cut off or changed by hand. */
+function usable(saved: unknown): saved is SavedRun {
+  const s = saved as SavedRun | null;
+  if (typeof s !== 'object' || s === null || s.v !== SAVE_VERSION || !Array.isArray(s.blobs)) return false;
+  const whole = (n: unknown, from: number, to: number): boolean => Number.isInteger(n) && (n as number) >= from && (n as number) <= to;
+  const numbers = (a: unknown, many: number): boolean => Array.isArray(a) && a.length === many && a.every((n) => Number.isFinite(n));
+  const most = LOAD_WEIGHTS.length;
+  return whole(s.current, 1, most) && whole(s.next, 1, most) && whole(s.held, 0, most) && whole(s.score, 0, 1e9) && whole(s.highest, 1, TOP_TIER) && whole(s.longest, 0, 1e6)
+    && s.blobs.every((b) => b && whole(b.tier, 1, TOP_TIER) && numbers(b.pos, 2 * pointCount(TIER_RADIUS[b.tier])) && numbers(b.vel, b.pos.length));
+}
 
 export function createGame(seed: number, known = TOP_TIER): Game {
   let random = createRng(seed);
@@ -81,6 +112,23 @@ export function createGame(seed: number, known = TOP_TIER): Game {
 
   /** Seconds each landed blob has been above the line. */
   const above = new Map<number, number>();
+  const dangerAfter = (seconds: number): number => Math.max(0, Math.min(1, (seconds - config.warnAfter) / (config.loseAfter - config.warnAfter)));
+
+  /** What the player asked for during reloading. The angle is null for a swap. */
+  let waiting: { angle: number | null }[] = [];
+  const later = (angle: number | null): void => {
+    const last = waiting[waiting.length - 1];
+    // Only the last shot counts, but a swap before it must not get lost.
+    if (last && (last.angle === null) === (angle === null)) last.angle = angle;
+    else if (waiting.length < 2) waiting.push({ angle });
+  };
+  const doWaiting = (): void => {
+    const ask = waiting.shift()!, live = game.angle;
+    if (ask.angle === null) { game.swap(); return; }
+    game.angle = ask.angle;
+    game.shoot();
+    game.angle = live; // the player may already aim the next one
+  };
 
   const landShots = (): void => {
     if (flying.length === 0) {
@@ -178,7 +226,7 @@ export function createGame(seed: number, known = TOP_TIER): Game {
       return { id: b.id, tier: b.tier, x, y, into };
     });
     if (!game.over) game.score += points;
-    events.push({ type: 'power', kind: power.kind, body, ...centroid(body), targets, points });
+    events.push({ type: 'power', kind: power.kind, chained: power.chained ?? false, body, ...centroid(body), targets, points });
   };
 
   /** The run ends when a landed blob stays above the line without a break. Flying blobs do not count. */
@@ -192,7 +240,7 @@ export function createGame(seed: number, known = TOP_TIER): Game {
       above.set(b.id, seconds);
       longest = Math.max(longest, seconds);
     }
-    game.danger = Math.max(0, Math.min(1, (longest - config.warnAfter) / (config.loseAfter - config.warnAfter)));
+    game.danger = dangerAfter(longest);
     if (longest < config.loseAfter) return;
     game.over = true;
     events.push({ type: 'over' });
@@ -254,10 +302,46 @@ export function createGame(seed: number, known = TOP_TIER): Game {
       events.push({ type: 'keep' });
       return true;
     },
+    shootSoon() {
+      if (game.over) return;
+      if (game.readiness < 1) later(game.angle); else game.shoot();
+    },
+    swapSoon() {
+      if (game.over) return;
+      if (game.readiness < 1) later(null); else game.swap();
+    },
+    cancel() { waiting = []; },
+    dangerOf: (id) => dangerAfter(above.get(id) ?? 0),
+    snapshot() {
+      const short = (a: Float32Array): number[] => Array.from(a, (v) => Math.round(v * 1e4) / 1e4);
+      const { current, next, held, score, highest, longest } = game;
+      return {
+        v: SAVE_VERSION, current, next, held, score, highest, longest,
+        blobs: game.world.bodies.map((b) => ({ tier: b.tier, touched: b.touched, melting: b.melt < 1, pos: short(b.pos), vel: short(b.vel) })),
+      };
+    },
+    restore(saved) {
+      if (!usable(saved)) return false;
+      game.reset(Date.now());
+      for (const s of saved.blobs) {
+        let x = 0, y = 0;
+        for (let k = 0; k < s.pos.length; k += 2) { x += s.pos[k]; y += s.pos[k + 1]; }
+        const b = createBody(s.tier, (2 * x) / s.pos.length, (2 * y) / s.pos.length, TIER_RADIUS[s.tier]);
+        b.pos.set(s.pos); b.prev.set(s.pos); b.last.set(s.pos); b.vel.set(s.vel);
+        b.touched = s.touched;
+        game.world.add(b);
+        if (s.melting) melts.push(new Melt(b));
+      }
+      const { current, next, held, score, highest, longest } = saved;
+      Object.assign(game, { current, next, held, score, highest, longest, known: Math.max(game.known, highest) });
+      return true;
+    },
     reload() { game.readiness = 1; },
     update(dt, realTime = dt) {
       const step = 1 / config.stepsPerSecond;
       game.readiness = Math.min(1, game.readiness + realTime / config.reloadTime + 1e-9);
+      if (game.over) waiting = [];
+      else if (waiting.length > 0 && game.readiness === 1) doWaiting();
       // When a device cannot keep up, play a little slower instead of piling up more work.
       time = Math.min(time + dt, 2.5 * step);
       while (time >= step - 1e-9) {
@@ -282,6 +366,7 @@ export function createGame(seed: number, known = TOP_TIER): Game {
       game.next = load();
       game.held = 0;
       game.readiness = 1;
+      waiting = [];
       game.score = game.danger = game.near = 0;
       game.over = false;
       game.highest = start(game.known);

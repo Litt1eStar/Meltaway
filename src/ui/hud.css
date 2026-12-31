@@ -6,10 +6,13 @@
 .hud .wheels > span { display: block; overflow: hidden; height: calc(var(--size) * .86); width: calc(var(--size) * .56); }
 .hud .wheels > span > span { display: block; will-change: transform; }
 .hud .wheels b { display: grid; justify-items: center; }
-.hud .best { position: absolute; left: var(--left); top: calc(var(--top) + clamp(22px, calc(var(--unit) * .78), 44px) + 5px); color: var(--soft); --size: clamp(12px, calc(var(--unit) * .3), 17px); }
-.hud .next { position: absolute; right: calc(var(--right) + var(--unit) * .75); top: calc(var(--top) + var(--unit) * .95); transform: translateX(50%); color: var(--soft); --size: clamp(12px, calc(var(--unit) * .3), 17px); }
+.hud .best { position: absolute; left: var(--left); top: calc(var(--top) + clamp(22px, calc(var(--unit) * .78), 44px) + 5px); color: var(--soft); --size: clamp(15px, calc(var(--unit) * .34), 18px); }
+.hud .next { position: absolute; right: calc(var(--right) + var(--unit) * .75); top: calc(var(--top) + var(--unit) * .95); transform: translateX(50%); color: var(--soft); --size: clamp(15px, calc(var(--unit) * .34), 18px); }
 .hud .keep { right: calc(var(--right) + var(--unit) * 2.2); }
-.hud .hint .second { color: var(--soft); --size: clamp(12px, calc(var(--unit) * .29), 17px); }
+.hud .best.new { color: #ffd08a; }
+.hud .score.shine { animation: shine 1.8s ease-out; }
+.hud .tip { position: absolute; left: 50%; top: var(--middle); translate: -50% -50%; color: #dbe4fb; --size: clamp(13px, calc(var(--unit) * .35), 19px); transition: opacity .5s; filter: drop-shadow(0 0 3px #040614) drop-shadow(0 1px 8px #040614); }
+.hud .tip.gone { opacity: 0; }
 .hud .hint { position: absolute; left: 0; right: 0; top: var(--middle); display: grid; justify-items: center; gap: 26px; transform: translateY(-50%); transition: opacity .5s, transform .5s cubic-bezier(.4, 0, .2, 1); color: #c3cfec; --size: clamp(14px, calc(var(--unit) * .36), 20px); }
 .hud .hint .logo { color: #f3f6ff; --size: clamp(40px, calc(var(--unit) * 1.45), 82px); }
 .hud .hint.gone { opacity: 0; transform: translateY(-62%); }
@@ -34,10 +37,10 @@
 .hud input[type='range']::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #b9c8ee); box-shadow: 0 2px 10px #0009; }
 .hud input[type='range']:focus-visible { outline: 2px solid #bcd0ff; border-radius: 16px; }
 .hud :is(.score, .best, .next, .buttons) { transition: opacity .5s; }
-.hud.opening :is(.score, .best, .next, .buttons, .hint) { opacity: 0; pointer-events: none; }
+.hud.opening :is(.score, .best, .next, .buttons, .hint, .tip) { opacity: 0; pointer-events: none; }
 .hud.opening .buttons button { pointer-events: none; }
 .hud.opening .hint { transform: translateY(-40%) scale(.96); }
-.hud[data-screen] :is(.score, .best, .next, .hint, .pop) { opacity: 0 !important; }
+.hud[data-screen] :is(.score, .best, .next, .hint, .tip, .pop) { opacity: 0 !important; }
 .hud .screen { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .hud .screen[hidden] { display: none; }
 .hud .screen > * { position: absolute; translate: -50% -50%; }
@@ -48,10 +51,13 @@
 .hud .text.close { color: #ffb27a; }
 .hud .text.go { color: #cfdaf5; }
 .hud .text.go svg { animation: breathe 2.6s ease-in-out infinite; }
+.hud .screen.done .text { animation: none; }
+.hud .screen.done .text.go { animation: arrive .5s .8s cubic-bezier(.2, .7, .2, 1) backwards; }
 .hud .total { display: flex; --size: calc(var(--unit) * 1.75); }
 .hud .item { width: calc(var(--unit) * 2.3); height: calc(var(--unit) * 2.3); border-radius: 50%; display: grid; place-items: center; }
 .hud .item.locked { color: #8391b8; --size: calc(var(--unit) * .62); }
 .hud .hint .words { display: grid; justify-items: center; gap: 16px; }
 @keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
+@keyframes shine { 0% { color: #fff; filter: drop-shadow(0 0 0 #ffc46b00); } 15% { color: #ffd08a; filter: drop-shadow(0 0 14px #ffc46b); } 100% { filter: drop-shadow(0 0 0 #ffc46b00); } }
 @keyframes breathe { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .hud .text, .hud .text.go svg { animation: none; } }

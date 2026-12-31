@@ -126,6 +126,8 @@ export class Sound {
   private streak = -1;
   private lastMerge = -9;
   private lastNear = -1;
+  /** Highest material of a run that goes on. The music only exists after the first touch. */
+  private resumed = 1;
 
   /** 0 to 1, chosen by the player. */
   constructor(readonly volume: Record<Loud, number>) {
@@ -142,6 +144,7 @@ export class Sound {
         this.hum = this.startHum(this.ctx, this.input);
         // After the limiter of the effects, so the music never changes how a merge sounds.
         this.music = new Music(this.ctx, music);
+        this.music.level = this.resumed;
       }
       if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
     };
@@ -235,7 +238,21 @@ export class Sound {
     voices.chain(this.ctx, soft, t + 0.45, 4);
   }
 
+  /** The best score was passed: bells that climb twice. */
+  record(): void {
+    if (!this.ctx || !this.input) return;
+    const soft = this.ctx.createGain(), t = this.ctx.currentTime;
+    soft.gain.value = 0.6;
+    soft.connect(this.input);
+    voices.chain(this.ctx, soft, t, 2);
+    voices.chain(this.ctx, soft, t + 0.22, 5);
+  }
+
+  /** Go on with a saved run. Call before the first touch. */
+  resume(highest: number): void { this.resumed = highest; }
+
   restart(): void {
+    this.resumed = 1;
     this.music?.restart();
     if (!this.ctx || !this.input || !this.baked) return;
     this.streak = -1;

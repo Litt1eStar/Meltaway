@@ -1,4 +1,5 @@
 import { createGame, type GameEvent } from './game/game';
+import { listenToKeys } from './input/keyboard';
 import { listenToPointer } from './input/pointer';
 import { BlobLayer } from './render/blobMesh';
 import { Feedback } from './render/feedback';
@@ -12,7 +13,7 @@ import { Showcase } from './render/showcase';
 import { TIER_RADIUS, TOP_TIER } from './game/tiers';
 import { config } from './config';
 import { Hud, memory } from './ui/hud';
-import { handOver, loading, removeLoader } from './ui/loader';
+import { fadeLoader, handOver, loading, removeLoader } from './ui/loader';
 import { Screens } from './ui/screens';
 
 /**
@@ -60,12 +61,23 @@ async function start(): Promise<void> {
   // ?new forgets what this player discovered, but not the best score.
   if (params.has('new')) {
     memory.set('known', '1');
+    memory.set('run', '');
+    memory.set('tip', '');
     history.replaceState(null, '', location.pathname);
   }
   // Development: ?known=10 starts with everything discovered.
   const forced = import.meta.env.DEV ? (params.has('speedtest') ? TOP_TIER : Number(params.get('known'))) : 0;
   const saved = forced || Math.max(1, Math.min(TOP_TIER, Number(memory.get('known')) || 1));
   const game = createGame(Number(params.get('seed')) || Date.now(), saved);
+  // A run that was left half-way goes on. Not in tests that need a certain start.
+  const keeps = !forced && !params.has('seed') && !params.has('speedtest');
+  const loadRun = (): { before: number } | null => {
+    try {
+      const run = JSON.parse(memory.get('run') || 'null');
+      return run && game.restore(run.game) ? { before: Number(run.before) || 0 } : null;
+    } catch { return null; }
+  };
+  const resumed = keeps ? loadRun() : null;
 
   const blobs = new BlobLayer();
   const launcher = new LauncherView();
@@ -75,25 +87,53 @@ async function start(): Promise<void> {
   await prepareMaterials(stage);
   loading(1);
 
+  /** Any tap during the opening only skips it. */
+  const skip = (): boolean => {
+    if (!intro || intro.arrived) return false;
+    intro.skip();
+    return true;
+  };
   const pointer = listenToPointer(stage.renderer.domElement, {
     toWorld: stage.toWorld,
     aim: game.aim,
-    // A tap during the opening skips it.
-    shoot() { if (intro && !intro.arrived) intro.skip(); else if (!screens.open) game.shoot(); },
-    swap() { if ((!intro || intro.arrived) && !screens.open) game.swap(); },
+    shoot() { if (!screens.open) game.shootSoon(); },
+    swap() { if (!screens.open) game.swapSoon(); },
+    skip,
+  });
+  const keys = listenToKeys(window, {
+    angle: () => game.angle,
+    aim(angle) { if (!screens.open) game.aim(angle); },
+    shoot: () => game.shootSoon(),
+    swap() { if (!screens.open && !skip()) game.swapSoon(); },
+    skip,
+    screen: (key) => screens.key(key),
   });
 
   const stored = (kind: string, usual: number): number => { const v = memory.get(`volume-${kind}`); return v === null ? usual : Number(v); };
   const sound = new Sound({ music: stored('music', 0.7), sounds: stored('sounds', 1) });
   blobs.onReturn = () => sound.plip();
+  blobs.dangerOf = game.dangerOf;
   const hud = new Hud(stage, game, {
     tick: (fast) => sound.tick(fast),
+    record: () => sound.record(),
     collection: () => screens.toggleCollection(),
     settings: () => screens.toggleSettings(),
   });
-  recoverGraphics(stage, () => hud.finish());
+  if (resumed) {
+    const highest = Math.max(1, ...game.world.bodies.map((b) => b.tier));
+    hud.resume(resumed.before);
+    feedback.resume(highest);
+    sound.resume(highest);
+  }
+  /** Phones close hidden games without a word, so save as soon as nobody is looking. An empty run is not worth it. */
+  const saveRun = (): void => {
+    if (keeps && !game.over) memory.set('run', game.world.bodies.length ? JSON.stringify({ before: hud.before, game: game.snapshot() }) : '');
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveRun(); });
+  window.addEventListener('pagehide', saveRun);
+  recoverGraphics(stage, saveRun);
   const screens: Screens = new Screens(stage, showcase, game, {
-    opened: () => pointer.cancel(),
+    opened() { pointer.cancel(); game.cancel(); },
     shine: (tier) => sound.shine(tier),
     volume: sound.volume,
     setVolume(kind, value) {
@@ -108,6 +148,7 @@ async function start(): Promise<void> {
       feedback.restart();
       game.reset(Date.now());
       hud.restart();
+      guardQuality.retry();
     },
   });
 
@@ -123,7 +164,7 @@ async function start(): Promise<void> {
     if (params.has('speedtest')) {
       const { startSpeedTest } = await import('./tuning/speedTest');
       report = startSpeedTest(game, stage);
-      guardQuality = () => {}; // the test sets the quality itself
+      guardQuality = { check() {}, retry() {} }; // the test sets the quality itself
     } else if (params.has('tune')) { // the panel for developers
       panel.openPanel(game);
       report = panel.showSpeed(stage);
@@ -135,6 +176,7 @@ async function start(): Promise<void> {
   let intro: Intro | null = null;
   const root = document.querySelector('.hud')!;
   if (params.has('speedtest') || matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(removeLoader, 100);
+  else if (resumed) fadeLoader();
   else {
     const radius = TIER_RADIUS[game.current], middle = stage.toWorld(0, innerHeight / 2).y, side = stage.toPixels(radius, middle), at = stage.toPixels(0, middle);
     intro = new Intro({ from: middle, to: config.launcherY, radius });
@@ -155,8 +197,10 @@ async function start(): Promise<void> {
     // A hidden tab stops the loop, so the first frame back must not jump ahead.
     const realTime = Math.min(gap / 1000, 0.05) * playback.speed;
     const still = screens.paused, dt = still ? 0 : realTime * feedback.timeSpeed;
+    if (!still) keys.update(realTime);
     const events = still ? EMPTY_EVENTS : game.update(dt, realTime);
     for (const e of events) if (e.type === 'discover' && e.ever && !forced) memory.set('known', String(Math.max(Number(memory.get('known')), e.tier)));
+    if (keeps && events.some((e) => e.type === 'over')) memory.set('run', '');
     blobs.swallow(events);
     blobs.update(game.world.bodies, game.blend, dt, game.world.version, game.world.asleep);
     if (!forced) screens.react(events); else screens.react(events.filter((e) => e.type !== 'discover'));
@@ -175,12 +219,12 @@ async function start(): Promise<void> {
       opened.value = intro.light;
     }
     if (intro && !intro.arrived) { const { y, long } = intro.pose(); launcher.open(game, y, long, realTime); }
-    else launcher.update(game, pointer.aiming || params.has('speedtest'), realTime);
+    else launcher.update(game, pointer.aiming || keys.aiming || params.has('speedtest'), realTime);
     if (intro && opened.value > 60) { opened.value = 1000; intro = null; }
     const work = performance.now() - now;
     stage.draw();
     report(work, gap, performance.now() - now - work);
-    guardQuality(gap);
+    guardQuality.check(gap);
   });
 }
 

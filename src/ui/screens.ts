@@ -13,6 +13,8 @@ import { Wheels } from './wheels';
 const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 11h11v8.5h-11ZM8.700 11V8a3.300 3.300 0 0 1 6.600 0v3M12 14.500v1.700"/></svg>'.replace(/(\.\d)00/g, '$1');
 /** Taps in the first moment were meant for the game. */
 const GUARD = 550;
+/** The ending: everything is shown after this long. When a tap shows it earlier, the next run waits a moment, and for a pause between taps. */
+const ALL_SHOWN = 2500, CALM = 1000, PAUSE = 400;
 const CENTRE: Place = { x: 0, y: 6.7, r: 2.3 };
 
 export interface ScreenOptions {
@@ -37,6 +39,9 @@ export class Screens {
   private queue: { tier: number; body: Body; wait: number }[] = [];
   private placed: { e: HTMLElement; x: number; y: number }[] = [];
   private openTime = 0;
+  /** When the ending was completed, and when it was last tapped. */
+  private shownAt = 0;
+  private lastTap = 0;
   private endWait = 0;
   /** How close the run came to the next material. Empty when it was far. */
   private almost = '';
@@ -47,13 +52,13 @@ export class Screens {
     this.root.className = 'screen';
     this.root.hidden = true;
     document.querySelector('.hud')!.appendChild(this.root);
-    this.root.addEventListener('click', () => {
-      if (performance.now() - this.openTime < GUARD) return;
-      if (this.mode === 'reveal') this.endReveal();
-      else if (this.mode === 'collection') this.toggleCollection();
-      else if (this.mode === 'settings') this.close();
-      else if (this.mode === 'ending') { this.close(); this.options.restart(); }
-    });
+    // Any lift of the finger goes on, because players slide all the time. Buttons and sliders of the other screens need real clicks.
+    let handled = false;
+    this.root.addEventListener('pointerdown', () => { handled = false; });
+    this.root.addEventListener('pointerup', () => { if (this.mode === 'reveal' || this.mode === 'ending') { handled = true; this.go(); } });
+    // Without this, the same touch could also press a button that comes back when the screen closes.
+    this.root.addEventListener('touchend', (e) => { if (handled && e.cancelable) e.preventDefault(); });
+    this.root.addEventListener('click', () => { if (!handled && (this.mode === 'collection' || this.mode === 'settings')) this.go(); });
     window.addEventListener('resize', () => this.place());
   }
 
@@ -62,6 +67,29 @@ export class Screens {
   get open(): boolean { return this.mode !== 'none'; }
   /** The music goes dull behind a screen, but not in the settings, where the player listens to it. */
   get covered(): boolean { return this.open && this.mode !== 'settings'; }
+
+  /** Escape closes everything. Space and Enter only go on from a discovery and from the ending. */
+  key(key: 'go' | 'back'): boolean {
+    if (!this.open) return false;
+    if (key === 'back' || this.mode === 'reveal' || this.mode === 'ending') this.go();
+    return true;
+  }
+
+  private go(): void {
+    const now = performance.now(), pause = now - this.lastTap;
+    this.lastTap = now;
+    if (now - this.openTime < GUARD) return;
+    if (this.mode === 'reveal') this.endReveal();
+    else if (this.mode === 'collection') this.toggleCollection();
+    else if (this.mode === 'settings') this.close();
+    else if (this.mode === 'ending') {
+      if (!this.shownAt && now - this.openTime < ALL_SHOWN) {
+        this.shownAt = now;
+        if (this.counter) this.counter.time = 1;
+        this.root.classList.add('done');
+      } else if (!this.shownAt || (now - this.shownAt > CALM && pause > PAUSE)) { this.close(); this.options.restart(); }
+    }
+  }
 
   react(events: GameEvent[]): void {
     for (const e of events) {
@@ -167,9 +195,9 @@ export class Screens {
     this.add(score, 0, 5.6);
     this.counter = { wheels: new Wheels(score), time: 0 };
     this.text(record ? 'record' : 'soft', record ? ENDING.record : `best ${best}`, 0, 4.2, record ? 0.56 : 0.44, 1.5);
-    if (game.longest > 1) this.text('soft', `${ENDING.chain} ×${game.longest}`, 0, 3.2, 0.42, 1.8);
+    if (game.longest > 1) this.text('soft', `${ENDING.chain} ${game.longest}`, 0, 3.2, 0.42, 1.8);
     if (this.almost) this.text('close', this.almost, 0, 2.2, 0.46, 2.1);
-    this.text('go', ENDING.again, 0, 0.5, 0.42, 1.2);
+    this.text('go', ENDING.again, 0, 0.5, 0.42, 2.4);
   }
 
   // ---- helpers
@@ -186,6 +214,8 @@ export class Screens {
     this.placed = [];
     this.root.hidden = false;
     this.openTime = performance.now();
+    this.shownAt = 0;
+    this.root.classList.remove('done');
     this.options.opened();
   }
 

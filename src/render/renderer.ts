@@ -28,10 +28,10 @@ export interface Stage {
   toWorld(clientX: number, clientY: number): { x: number; y: number };
 }
 
-/** Goes to Light when frames stay slow for two seconds. It never goes back up by itself, so the picture does not flicker. */
-export function createQualityGuard(stage: Stage): (gap: number) => void {
-  let time = 0, frames = 0;
-  return (gap) => {
+/** Goes to Light when frames stay slow for two seconds. It never goes back up during a run, so the picture does not flicker. */
+export function createQualityGuard(stage: Stage): { check(gap: number): void; retry(): void } {
+  let time = 0, frames = 0, tries = 1;
+  const check = (gap: number): void => {
     if (stage.quality === 'light') return;
     if (gap > 250) { time = frames = 0; return; } // the tab was hidden or loading
     time += gap; frames++;
@@ -39,6 +39,13 @@ export function createQualityGuard(stage: Stage): (gap: number) => void {
     if (time / frames > 22) stage.setQuality('light');
     time = frames = 0;
   };
+  /** A new run starts: maybe it was only one slow moment. Tried once, so a slow device does not drop again in every run. */
+  const retry = (): void => {
+    if (stage.quality !== 'light' || tries-- <= 0) return;
+    time = frames = 0;
+    stage.setQuality('standard');
+  };
+  return { check, retry };
 }
 
 export async function createStage(forceWebGL: boolean): Promise<Stage> {
