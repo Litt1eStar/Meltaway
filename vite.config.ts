@@ -1,8 +1,9 @@
 import { appendFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
-/** Link previews need full addresses. Build with SITE_URL=https://your.site/ when the address is known. */
-const site = process.env.SITE_URL ?? '';
+/** Link previews need full addresses. Vercel tells its own address. Elsewhere, build with SITE_URL=https://your.site/. */
+const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const site = process.env.SITE_URL ?? (vercel ? `https://${vercel}` : '');
 
 export default defineConfig({
   // Relative paths, so the game also works inside a folder.
