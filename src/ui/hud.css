@@ -25,6 +25,12 @@
 .hud .buttons button:hover { color: #fff; }
 .hud .buttons button:active { transform: scale(.9); }
 .hud .shelf span { --size: 17px; }
+.hud .buttons .wake { color: #ffd08a; --size: 17px; }
+.hud .buttons .wake svg { animation: breathe 2.6s ease-in-out infinite; }
+.hud .buttons .wake[hidden], .hud[data-screen] .wake, .hud .start[hidden] { display: none; }
+.hud .start { position: absolute; inset: 0; z-index: 3; color: #e9eefb; --size: 20px; user-select: none; -webkit-user-select: none; }
+.hud .start svg { position: absolute; left: 50%; top: calc(50% + 62px); translate: -50% 0; animation: arrive .5s cubic-bezier(.2, .7, .2, 1) backwards, breathe 2.6s .5s ease-in-out infinite; }
+.hud:not(.opening) .start { background: #040614a6; }
 .hud .buttons .off { display: none; }
 .hud:is([data-screen='collection'], [data-screen='settings']) .buttons .off { display: block; }
 .hud:is([data-screen='collection'], [data-screen='settings']) .buttons .on, .hud[data-screen] .shelf span { display: none; }
@@ -60,4 +66,4 @@
 @keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
 @keyframes shine { 0% { color: #fff; filter: drop-shadow(0 0 0 #ffc46b00); } 15% { color: #ffd08a; filter: drop-shadow(0 0 14px #ffc46b); } 100% { filter: drop-shadow(0 0 0 #ffc46b00); } }
 @keyframes breathe { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .hud .text, .hud .text.go svg { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .hud .text, .hud .text.go svg, .hud .start svg, .hud .wake svg { animation: none; } }

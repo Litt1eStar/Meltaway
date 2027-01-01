@@ -57,6 +57,9 @@ export class Hud {
   /** Shots until the tip about keeping goes away. -1 before it was shown. */
   private tipLeft = memory.get('tip') ? 0 : -1;
   private lastAriaScore = -1;
+  /** Covers everything until a clean tap, because phones refuse sound before one. */
+  private readonly start = make(this.root, 'button', 'start');
+  private readonly wake: HTMLElement;
 
   constructor(private readonly stage: Stage, private readonly game: Game, private readonly options: HudOptions) {
     this.next.innerHTML = letters('next');
@@ -76,12 +79,24 @@ export class Hud {
       return b;
     };
     button('shelf', `${SHELF}<span>${letters('collection')}</span>`, 'Collection', () => options.collection());
+    // The tap itself switches the sound on, see sound.ts.
+    this.wake = button('wake', letters(PLAY.wake), 'Turn the sound on', () => { this.wake.hidden = true; });
+    this.wake.hidden = true;
+    this.start.hidden = true;
+    this.start.addEventListener('click', () => this.begin());
     button('settings', SETTINGS, 'Volume settings', () => options.settings());
 
     this.restart();
     this.place();
     window.addEventListener('resize', () => this.place());
   }
+
+  /** Waiting for the first tap. */
+  get waiting(): boolean { return !this.start.hidden; }
+  wait(words = PLAY.start): void { this.start.innerHTML = letters(words); this.start.hidden = false; }
+  begin(): void { this.start.hidden = true; }
+  /** Offer a button while there is no sound. */
+  offerSound(silent: boolean): void { if (this.wake.hidden === silent) this.wake.hidden = !silent; }
 
   /** Go on with a saved run. `before` is the best score before it started. */
   resume(before: number): void {
