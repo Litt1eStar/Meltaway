@@ -1,4 +1,5 @@
 import type { GameEvent } from '../game/game';
+import { Awake } from './awake';
 import * as bake from './bake';
 import { Missed } from './missed';
 import { Music } from './music';
@@ -119,6 +120,7 @@ const HUM_RATIOS = [1, 1.503, 2.01];
  */
 export class Sound {
   private ctx: AudioContext | null = null;
+  private awake: Awake | null = null;
   private input: GainNode | null = null;
   private loudness: { music: GainNode; sounds: GainNode } | null = null;
   private baked: Baked | null = null;
@@ -135,15 +137,15 @@ export class Sound {
   /** 0 to 1, chosen by the player. */
   constructor(readonly volume: Record<Loud, number>) {
     bakeAhead();
-    const wake = (): void => {
-      if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
-    };
-    // A finger only counts when it lifts, a mouse when it presses. Phones differ in which of these events they accept.
-    for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(type, wake, { capture: true });
+    // A finger only counts when it lifts, a mouse when it presses. An iPhone only accepts a clean tap, which ends in a click.
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(type, () => {
+      if (this.awake?.touch(type === 'click' || type === 'keydown')) this.renew();
+    }, { capture: true });
     document.addEventListener('visibilitychange', () => {
-      if (!this.ctx) return;
-      void (document.hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
+      if (document.hidden) void this.ctx?.suspend().catch(() => {});
+      else this.awake?.resume();
     });
+    window.addEventListener('pageshow', () => this.awake?.resume());
   }
 
   /** Build everything that makes sound. Call once, before play starts. */
@@ -158,10 +160,30 @@ export class Sound {
     this.music = new Music(ctx, music);
     this.input = input;
     this.ctx = ctx;
+    this.awake = new Awake(ctx);
+  }
+
+  /** The device never gave the sound back, so start again with a new AudioContext. Its clock begins at 0. */
+  private renew(): void {
+    const old = this.ctx, level = this.music?.level ?? 1;
+    try { this.prepare(); } catch { return; }
+    this.lastImpact = this.lastTick = this.nextBeat = 0;
+    this.lastMerge = -9;
+    this.lastNear = -1;
+    this.resume(level);
+    this.awake?.resume();
+    void old?.close().catch(() => {});
   }
 
   /** Before the first touch the clock stands still. Everything started then would play at once later. */
-  private get on(): boolean { return this.ctx?.state === 'running'; }
+  private get on(): boolean { return this.awake?.on ?? false; }
+  private get wanted(): boolean { return this.volume.music > 0 || this.volume.sounds > 0; }
+  /** The browser waits for a tap. */
+  get blocked(): boolean { return this.awake !== null && !this.on && this.wanted; }
+  /** The player should hear something, but has not for a while. */
+  get silent(): boolean { return this.awake !== null && this.awake.silent && this.wanted; }
+  /** Call every frame with the real time. */
+  watch(dt: number): void { this.awake?.watch(dt); }
 
   /** Two matching blobs that almost touch: a low hum that rises. The merge then feels like a release. */
   private startHum(ctx: AudioContext, out: AudioNode): { gain: GainNode; tone: OscillatorNode[] } {

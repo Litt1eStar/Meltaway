@@ -30,12 +30,18 @@ An independent reviewer played the game (2026-12-31) and found the gaps below. T
 - [x] The first shot leaves the game 83 to 196 ms after it is fired, all later ones within about 11 ms (3 runs of the recorded output with the music muted, in Chrome with the rules of phones, one with a processor slowed down 4 times). The delay of the speaker comes on top. A real phone was not measured
 - [x] With only water and honey the music faded to silence for seconds (-58 dB). The chord now lasts until the next one (-29 dB or more), and the first one comes in quickly
 
+## 5. Sound that stays away (reported by the user)
+- [x] Cause: according to WebKit reports 212117 and 248265, an iPhone does not allow sound when a finger that slid is lifted, and sliding is how this game is played. Only a clean tap did it, for example on the settings button. Reproduced in Chrome with that rule: sliding shots were all silent until one clean tap
+- [x] When the browser blocks the sound, the game waits with "tap to start" (or "tap to go on" for a saved run), so the first drop can already be heard. When sound is allowed, this never shows
+- [x] Sound that stops later is switched on again, also when it says that it runs but stands still. When a clean tap does not help, the next one starts a new AudioContext. Meanwhile a small "tap for sound" button shows
+- [ ] On a real iPhone: first start, a saved run, and coming back from another app
+
 ## Results
 - **Size step 1.235**, 32 simulated runs per player: skilled 220 shots and Aurora in 4 runs (before: 162 and none), straight down 231 and 1, careless 199 and none. At 1.23 the skilled runs reach Aurora in 8 of 32, which is too easy. Two Auroras still do not fit.
 - **Guide**: 486 shots at the new sizes, 485 end within 0.02 of the guide. One only grazed a blob and flew on.
 - **Quick taps**, real touches: every 220 ms fires 7 of 12, every 310 ms 9 of 12. That is the most that a reload of 0.4 s allows. From 463 ms on, all of them.
 - **Speed** with a pile of 24 blobs, 1920x1080, this desktop: 121 fps WebGPU, 117 fps WebGL 2. No phone was measured.
-- All 98 tests pass. Behaviour checked in a real browser on WebGPU and WebGL 2.
+- All 103 tests pass. Behaviour checked in a real browser on WebGPU and WebGL 2.
 - **Not checked**: nobody has listened to the new bells, and no person has played a whole run with the new sizes.
 
 ## Gate: your review

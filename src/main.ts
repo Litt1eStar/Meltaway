@@ -15,6 +15,7 @@ import { config } from './config';
 import { Hud, memory } from './ui/hud';
 import { fadeLoader, handOver, loading, removeLoader } from './ui/loader';
 import { Screens } from './ui/screens';
+import { SCREEN } from './ui/texts';
 
 /**
  * A device may take the graphics away, for example a phone after switching apps. The picture then stays black,
@@ -110,7 +111,7 @@ async function start(): Promise<void> {
     shoot: () => game.shootSoon(),
     swap() { if (!screens.open && !skip()) game.swapSoon(); },
     skip,
-    screen: (key) => screens.key(key),
+    screen(key) { if (hud.waiting) { hud.begin(); return true; } return screens.key(key); },
   });
 
   blobs.onReturn = () => sound.plip();
@@ -177,8 +178,8 @@ async function start(): Promise<void> {
 
   let intro: Intro | null = null;
   const root = document.querySelector('.hud')!;
-  if (params.has('speedtest') || matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(removeLoader, 100);
-  else if (resumed) fadeLoader();
+  if (params.has('speedtest') || matchMedia('(prefers-reduced-motion: reduce)').matches) { setTimeout(removeLoader, 100); if (sound.blocked && !params.has('speedtest')) hud.wait(); }
+  else if (resumed) { fadeLoader(); if (sound.blocked) hud.wait(SCREEN.goOn); }
   else {
     const radius = TIER_RADIUS[game.current], middle = stage.toWorld(0, innerHeight / 2).y, side = stage.toPixels(radius, middle), at = stage.toPixels(0, middle);
     intro = new Intro({ from: middle, to: config.launcherY, radius });
@@ -187,7 +188,7 @@ async function start(): Promise<void> {
     feedback.open();
     // The real drop is drawn behind the loading screen first, so the change cannot be seen.
     waiting = true;
-    void handOver(at.x, at.y, 2 * (side.x - at.x)).then(() => { waiting = false; });
+    void handOver(at.x, at.y, 2 * (side.x - at.x)).then(() => { waiting = false; if (sound.blocked) hud.wait(); });
   }
 
   const EMPTY_EVENTS: GameEvent[] = [];
@@ -198,7 +199,7 @@ async function start(): Promise<void> {
     before = now;
     // A hidden tab stops the loop, so the first frame back must not jump ahead.
     const realTime = Math.min(gap / 1000, 0.05) * playback.speed;
-    const still = screens.paused, dt = still ? 0 : realTime * feedback.timeSpeed;
+    const still = screens.paused || hud.waiting, dt = still ? 0 : realTime * feedback.timeSpeed;
     if (!still) keys.update(realTime);
     const events = still ? EMPTY_EVENTS : game.update(dt, realTime);
     for (const e of events) if (e.type === 'discover' && e.ever && !forced) memory.set('known', String(Math.max(Number(memory.get('known')), e.tier)));
@@ -211,9 +212,12 @@ async function start(): Promise<void> {
     feedback.react(events, game.world.bodies);
     feedback.update(game, realTime);
     sound.react(events, screens.open ? 0 : game.danger, screens.open ? 0 : game.near, screens.covered);
+    sound.watch(realTime);
+    if (hud.waiting && !sound.blocked) hud.begin();
+    hud.offerSound(!hud.waiting && !params.has('speedtest') && sound.silent);
     hud.react(events);
     hud.update(realTime);
-    if (intro && !waiting) {
+    if (intro && !waiting && !hud.waiting) {
       const { landed } = intro;
       intro.update(realTime);
       if (!landed && intro.landed) { feedback.land(); sound.plip(); }
